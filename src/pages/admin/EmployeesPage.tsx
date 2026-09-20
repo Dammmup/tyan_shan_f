@@ -292,3 +292,5 @@ export function EmployeesPage() {
     </AdminPageFrame>
   );
 }
+// Default export so the router can code-split this screen.
+export default EmployeesPage;

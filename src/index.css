@@ -82,6 +82,57 @@ canvas {
   max-width: 100%;
 }
 
+/*
+ * Secondary report columns.
+ *
+ * The app shell hides horizontal page scroll, so a wide table can only be read
+ * through its own scroll container. On a phone that still means a lot of
+ * sideways dragging, so the columns that merely break a total down are dropped
+ * and the headline figures stay visible without scrolling at all.
+ */
+@media (max-width: 600px) {
+  .report-col-secondary {
+    display: none;
+  }
+}
+
+/* Tables inside a scroll container may exceed the page; that is intentional. */
+.mantine-Table-scrollContainer {
+  max-width: 100%;
+}
+
+/* Touch targets: keep every interactive row comfortably tappable. */
+@media (pointer: coarse) {
+  button,
+  [role='button'],
+  .mantine-ActionIcon-root {
+    min-height: 40px;
+  }
+}
+
+/*
+ * Staff header: workspace switches and logout collapse into a drawer on a
+ * handheld so the sticky bar stays one row, and show inline from tablet up.
+ */
+.staff-header-narrow {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .staff-header-wide {
+    display: none;
+  }
+
+  .staff-header-narrow {
+    display: block;
+  }
+}
+
+/* Secondary actions repeat inside the drawer: make them full width there. */
+.staff-drawer-actions .ant-btn {
+  width: 100%;
+}
+
 /* Staff bottom bars: respect iPhone home indicator */
 .staff-bottom-bar {
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;

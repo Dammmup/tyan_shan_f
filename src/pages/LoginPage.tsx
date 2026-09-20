@@ -85,7 +85,7 @@ export function LoginPage() {
         </Paragraph>
 
         {error && (
-          <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />
+          <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />
         )}
 
         <Tabs

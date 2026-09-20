@@ -19,7 +19,12 @@
     "success": "Успешно",
     "confirm": "Подтвердить",
     "empty": "Нет данных",
-    "language": "Язык"
+    "language": "Язык",
+    "close": "Закрыть",
+    "all": "Все",
+    "details": "Подробнее",
+    "retry": "Повторить",
+    "menu": "Меню"
   },
   "auth": {
     "loginTitle": "Вход в систему",
@@ -130,7 +135,8 @@
     "prepaid": "Предоплата",
     "prepaidHint": "Сумма, которую клиент уже оставил за стол. При оплате учтётся в остатке.",
     "due": "К оплате",
-    "shiftClosed": "Смена не открыта — нельзя открывать новые столы и пробивать заказы. Откройте смену на кассе."
+    "shiftClosed": "Смена не открыта — нельзя открывать новые столы и пробивать заказы. Откройте смену на кассе.",
+    "payAtTable": "Принять оплату"
   },
   "kitchen": {
     "title": "Кухня / Бар",
@@ -160,7 +166,20 @@
     "cashIn": "Внесение",
     "cashOut": "Изъятие",
     "cashComment": "Комментарий",
-    "fiscalReceipt": "Чек"
+    "fiscalReceipt": "Чек",
+    "closeBlocked": "Смену закрыть нельзя",
+    "pendingSettlement": "Предчек напечатан, оплата не проведена",
+    "pendingSettlementHint": "Закройте эти столы (укажите, как оплатили) или отмените заказ — после этого смена закроется.",
+    "unsentReceipts": "Чеки не ушли в ОФД",
+    "unsentReceiptsHint": "Пока чек не принят ОФД, смену закрывать нельзя. Повторите отправку.",
+    "retryFiscal": "Отправить повторно",
+    "readyToClose": "Всё закрыто — смену можно закрывать",
+    "xReport": "X-отчёт",
+    "zReportDone": "Z-отчёт № {{number}}",
+    "zReportFailed": "Z-отчёт не прошёл",
+    "forceClose": "Закрыть без Z-отчёта",
+    "forceCloseHint": "Смена закроется в системе, но фискальная смена останется открытой — её придётся закрыть в кабинете ОФД.",
+    "closeNote": "Комментарий к закрытию"
   },
   "admin": {
     "dashboard": "Дашборд",
@@ -238,7 +257,18 @@
     "fiscalLogin": "Login",
     "fiscalPassword": "Password",
     "fiscalCashbox": "CashboxUniqueNumber",
-    "fiscalApiKey": "API Key (опц.)"
+    "fiscalApiKey": "API Key (опц.)",
+    "printJobs": "Печать",
+    "printJobsHint": "Задания, отправленные на термопринтер",
+    "printJobStatus": "Статус",
+    "printJobRetry": "Перепечатать",
+    "printJobEmpty": "Заданий нет",
+    "reportCancellations": "Отмены и удаления",
+    "fiscalSettings": "Фискализация",
+    "fiscalVat": "Плательщик НДС",
+    "fiscalTaxPercent": "Ставка НДС, %",
+    "fiscalSecretSet": "задан",
+    "fiscalSecretHint": "Оставьте пустым, чтобы не менять"
   },
   "hub": {
     "groupOrder": "Заказ",
@@ -306,5 +336,40 @@
     "AVAILABLE": "Доступно",
     "STOPPED": "Стоп",
     "HIDDEN": "Скрыто"
+  },
+  "report": {
+    "total": "Итого",
+    "periodDay": "День",
+    "periodRange": "Период",
+    "periodShift": "Смена",
+    "from": "С",
+    "to": "По",
+    "pickShift": "Выберите смену",
+    "gross": "По меню",
+    "discountShare": "Скидка",
+    "serviceShare": "Обслуживание",
+    "net": "К выручке",
+    "qty": "Кол-во",
+    "orders": "Чеков",
+    "guests": "Гостей",
+    "avgCheck": "Средний чек",
+    "prepaid": "в т.ч. предоплата",
+    "change": "Сдача",
+    "subtotal": "Сумма по меню",
+    "discount": "Скидки",
+    "service": "Обслуживание",
+    "revenue": "Выручка",
+    "payments": "Оплачено",
+    "reconciled": "Выручка сходится с оплатами",
+    "notReconciled": "Расхождение выручки и оплат: {{delta}}",
+    "cancellations": "Отмены и удаления",
+    "cancelledItems": "Удалено блюд",
+    "cancelledOrders": "Отменено заказов",
+    "afterSend": "после пробития",
+    "byUser": "По сотрудникам",
+    "cancelledBy": "Кто удалил",
+    "fromStatus": "Статус до удаления",
+    "noCancellations": "Удалений за период нет",
+    "openTotal": "На открытых столах"
   }
 }

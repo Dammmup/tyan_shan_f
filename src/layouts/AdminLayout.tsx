@@ -1,6 +1,7 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { ActionIcon, AppShell, Group, Text, Tooltip } from '@mantine/core';
-import { IconArrowLeft, IconLogout, IconSettings } from '@tabler/icons-react';
+import { IconArrowLeft, IconLogout, IconMenu2, IconSettings } from '@tabler/icons-react';
+import { AdminNavDrawer } from '../components/AdminNavDrawer';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../stores/authStore';
@@ -23,6 +24,7 @@ export function AdminLayout() {
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const [navOpen, setNavOpen] = useState(false);
 
   const isHub = location.pathname === '/admin' || location.pathname === '/admin/';
   const onStaffWorkspace =
@@ -71,6 +73,16 @@ export function AdminLayout() {
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              c="#f4efe6"
+              size="lg"
+              aria-label={t('app.menu')}
+              onClick={() => setNavOpen(true)}
+            >
+              <IconMenu2 size={20} />
+            </ActionIcon>
             {!isHub && (
               <ActionIcon
                 variant="subtle"
@@ -121,6 +133,8 @@ export function AdminLayout() {
           </Group>
         </Group>
       </AppShell.Header>
+
+      <AdminNavDrawer opened={navOpen} onClose={() => setNavOpen(false)} />
 
       <AppShell.Main>
         <Outlet />

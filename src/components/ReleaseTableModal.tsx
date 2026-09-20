@@ -135,7 +135,7 @@ export function ReleaseTableModal({ open, order, onClose, onPaid }: Props) {
               addonAfter="₸"
             />
           </Form.Item>
-          <Alert type="info" message={`${t('payment.change')}: ${formatMoney(changeTiyns)}`} />
+          <Alert type="info" title={`${t('payment.change')}: ${formatMoney(changeTiyns)}`} />
         </Form>
       )}
 

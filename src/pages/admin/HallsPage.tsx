@@ -208,6 +208,7 @@ export function HallsPage() {
       </Group>
 
       <Paper withBorder radius="md">
+        <Table.ScrollContainer minWidth={520}>
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
@@ -300,6 +301,7 @@ export function HallsPage() {
             )}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Paper>
 
       <Modal
@@ -336,3 +338,5 @@ export function HallsPage() {
     </AdminPageFrame>
   );
 }
+// Default export so the router can code-split this screen.
+export default HallsPage;

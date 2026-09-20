@@ -19,7 +19,12 @@
     "success": "Success",
     "confirm": "Confirm",
     "empty": "No data",
-    "language": "Language"
+    "language": "Language",
+    "close": "Close",
+    "all": "All",
+    "details": "Details",
+    "retry": "Retry",
+    "menu": "Menu"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -130,7 +135,8 @@
     "prepaid": "Prepayment",
     "prepaidHint": "Deposit the guest already left for the table. Final payment uses the remaining due.",
     "due": "Due",
-    "shiftClosed": "Shift is closed — cannot open new tables or send orders. Open the shift at the POS."
+    "shiftClosed": "Shift is closed — cannot open new tables or send orders. Open the shift at the POS.",
+    "payAtTable": "Take payment"
   },
   "kitchen": {
     "title": "Kitchen / Bar",
@@ -160,7 +166,20 @@
     "cashIn": "Cash in",
     "cashOut": "Cash out",
     "cashComment": "Comment",
-    "fiscalReceipt": "Receipt"
+    "fiscalReceipt": "Receipt",
+    "closeBlocked": "Shift cannot be closed",
+    "pendingSettlement": "Bill printed, payment not recorded",
+    "pendingSettlementHint": "Settle these tables (record how they paid) or cancel the order, then the shift can close.",
+    "unsentReceipts": "Receipts not accepted by the OFD",
+    "unsentReceiptsHint": "The shift cannot close while a receipt is still owed to the OFD. Re-send it.",
+    "retryFiscal": "Re-send",
+    "readyToClose": "All settled — the shift can be closed",
+    "xReport": "X-report",
+    "zReportDone": "Z-report No. {{number}}",
+    "zReportFailed": "Z-report failed",
+    "forceClose": "Close without the Z-report",
+    "forceCloseHint": "The POS shift closes, but the fiscal shift stays open and must be closed in the OFD cabinet.",
+    "closeNote": "Closing note"
   },
   "admin": {
     "dashboard": "Dashboard",
@@ -238,7 +257,18 @@
     "fiscalLogin": "Login",
     "fiscalPassword": "Password",
     "fiscalCashbox": "CashboxUniqueNumber",
-    "fiscalApiKey": "API Key (optional)"
+    "fiscalApiKey": "API Key (optional)",
+    "printJobs": "Printing",
+    "printJobsHint": "Jobs sent to the thermal printer",
+    "printJobStatus": "Status",
+    "printJobRetry": "Print again",
+    "printJobEmpty": "No jobs",
+    "reportCancellations": "Voids and cancellations",
+    "fiscalSettings": "Fiscalisation",
+    "fiscalVat": "VAT registered",
+    "fiscalTaxPercent": "VAT rate, %",
+    "fiscalSecretSet": "set",
+    "fiscalSecretHint": "Leave empty to keep the stored value"
   },
   "hub": {
     "groupOrder": "Order",
@@ -306,5 +336,40 @@
     "AVAILABLE": "Available",
     "STOPPED": "Stopped",
     "HIDDEN": "Hidden"
+  },
+  "report": {
+    "total": "Total",
+    "periodDay": "Day",
+    "periodRange": "Range",
+    "periodShift": "Shift",
+    "from": "From",
+    "to": "To",
+    "pickShift": "Pick a shift",
+    "gross": "Menu price",
+    "discountShare": "Discount",
+    "serviceShare": "Service",
+    "net": "Revenue",
+    "qty": "Qty",
+    "orders": "Checks",
+    "guests": "Guests",
+    "avgCheck": "Average check",
+    "prepaid": "incl. deposits",
+    "change": "Change",
+    "subtotal": "Menu subtotal",
+    "discount": "Discounts",
+    "service": "Service charge",
+    "revenue": "Revenue",
+    "payments": "Paid",
+    "reconciled": "Revenue matches payments",
+    "notReconciled": "Revenue and payments differ by {{delta}}",
+    "cancellations": "Voids and cancellations",
+    "cancelledItems": "Voided items",
+    "cancelledOrders": "Cancelled checks",
+    "afterSend": "after being sent",
+    "byUser": "By employee",
+    "cancelledBy": "Voided by",
+    "fromStatus": "Status before void",
+    "noCancellations": "No voids in this period",
+    "openTotal": "On open tables"
   }
 }

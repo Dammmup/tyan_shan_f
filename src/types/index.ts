@@ -193,6 +193,9 @@ export interface Order {
 export interface DashboardOrderSummary {
   _id: string;
   status: OrderStatus;
+  subtotalTiyns?: number;
+  discountTiyns?: number;
+  serviceChargeTiyns?: number;
   totalTiyns: number;
   prepaidTiyns?: number;
   guests?: number;
@@ -202,7 +205,125 @@ export interface DashboardOrderSummary {
   waiterName?: string;
   createdAt?: string;
   paidAt?: string | null;
+  precheckPrintedAt?: string | null;
+  methods?: string[];
   number?: string;
+}
+
+/** Scope a report was actually computed for, echoed back by the API. */
+export interface ReportScope {
+  mode: 'shift' | 'range';
+  timezone: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  shiftId: string | null;
+}
+
+/**
+ * Shared revenue figures. Every report derives from the same order fields, so
+ * `reconciliationDeltaTiyns` should always be 0 — anything else means the data
+ * is inconsistent and is surfaced in the UI rather than hidden.
+ */
+export interface RevenueSummary {
+  ordersCount: number;
+  guestsCount: number;
+  subtotalTiyns: number;
+  discountTiyns: number;
+  serviceChargeTiyns: number;
+  revenueTiyns: number;
+  averageCheckTiyns: number;
+  prepaidTiyns: number;
+  paymentsTiyns: number;
+  changeTiyns: number;
+  reconciliationDeltaTiyns: number;
+}
+
+/** One row of a tabular report, already flattened for display. */
+export interface ReportRow {
+  label: string;
+  count?: number;
+  amountTiyns: number;
+  extra?: Record<string, number | string | undefined>;
+}
+
+export interface ReportTableResult {
+  rows: ReportRow[];
+  total: { count: number; amountTiyns: number };
+  scope?: ReportScope;
+  summary?: RevenueSummary;
+}
+
+export interface CancellationsReport {
+  scope: ReportScope;
+  summary: {
+    itemsCancelled: number;
+    itemsAmountTiyns: number;
+    itemsAfterSend: number;
+    ordersCancelled: number;
+    ordersAmountTiyns: number;
+  };
+  byUser: Array<{
+    userId: string;
+    name: string;
+    items: number;
+    amountTiyns: number;
+    afterSend: number;
+  }>;
+  items: Array<{
+    _id: string;
+    orderId: string;
+    name: string;
+    quantity: number;
+    lineTotalTiyns: number;
+    fromStatus?: string | null;
+    cancelledAt?: string | null;
+    cancelledBy: string;
+  }>;
+  orders: Array<{
+    _id: string;
+    number: string;
+    tableName: string;
+    totalTiyns: number;
+    cancelledAt?: string | null;
+    cancelledBy: string;
+    precheckPrinted: boolean;
+  }>;
+}
+
+/** A check the OFD has not accepted; these block closing the shift. */
+export interface UnsentReceipt {
+  paymentId: string;
+  orderId: string;
+  amountTiyns: number;
+  method?: PaymentMethod;
+  attempts?: number;
+  error?: string | null;
+  createdAt?: string;
+}
+
+export interface ShiftCloseBlockers {
+  shiftId: string | null;
+  canClose: boolean;
+  pendingOrders: Array<{
+    orderId: string;
+    tableId: string;
+    tableName: string;
+    totalTiyns: number;
+    precheckPrintedAt?: string | null;
+  }>;
+  unsentReceipts: UnsentReceipt[];
+}
+
+export interface PrintJob {
+  _id: string;
+  orderId: string;
+  status: 'PENDING' | 'SENT' | 'PRINTED' | 'FAILED' | 'ACKED';
+  productionCenter?: ProductionCenter;
+  attempts: number;
+  lastError?: string;
+  createdAt?: string;
+  ackedAt?: string;
+  payload?: { type?: string; agent?: { centerLabel?: string } };
 }
 
 export interface KitchenOrderItem {
@@ -236,9 +357,35 @@ export interface Shift {
   closedAt?: string;
   openingCashTiyns: number;
   closingCashTiyns?: number;
+  actualCashTiyns?: number;
   expectedCashTiyns?: number;
   discrepancyTiyns?: number;
   openedByName?: string;
+  closeNote?: string;
+  /** Z-report identifiers, present once the fiscal shift was closed. */
+  fiscalZReportNumber?: string | null;
+  fiscalShiftNumber?: string | null;
+  fiscalClosedAt?: string | null;
+  fiscalError?: string | null;
+}
+
+export interface ShiftReport {
+  shift: Shift;
+  summary: RevenueSummary;
+  byMethod: Record<string, { count: number; amountTiyns: number }>;
+  paymentsCount: number;
+  paymentsTotalTiyns: number;
+  prepaidTotalTiyns: number;
+  changeTotalTiyns: number;
+  ordersCount: number;
+  paidOrders: number;
+  openOrders: number;
+  cancelledOrders: number;
+  cancelledTotalTiyns: number;
+  openingCashTiyns: number;
+  expectedCashTiyns?: number | null;
+  actualCashTiyns?: number | null;
+  discrepancyTiyns?: number | null;
 }
 
 export interface Role {
@@ -251,9 +398,23 @@ export interface FiscalConfig {
   mode?: string;
   apiUrl?: string;
   login?: string;
+  /** Write-only: the API never returns secrets, only the hasX flags. */
   password?: string;
   cashboxUniqueNumber?: string;
   apiKey?: string;
+  hasPassword?: boolean;
+  hasApiKey?: boolean;
+  vatEnabled?: boolean;
+  taxPercent?: number;
+  taxType?: number;
+  checkPath?: string;
+  zReportPath?: string;
+  xReportPath?: string;
+  moneyOperationPath?: string;
+  cashboxRegistrationNumber?: string;
+  taxPayerBin?: string;
+  taxPayerName?: string;
+  ofdName?: string;
 }
 
 export interface Restaurant {
@@ -311,6 +472,9 @@ export interface DashboardStats {
   guestsCount: number;
   ordersOpen?: number;
   ordersPaid?: number;
+  openTotalTiyns?: number;
+  summary?: RevenueSummary;
+  scope?: ReportScope;
   paidOrders?: DashboardOrderSummary[];
   openOrders?: DashboardOrderSummary[];
 }

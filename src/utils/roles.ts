@@ -46,6 +46,11 @@ export function canApplyDiscount(user: AuthUser | null | undefined): boolean {
   return hasPermission(user, 'ORDER_DISCOUNT') || isElevatedFloor(user?.role);
 }
 
+/** Settling a check at the table; opening/closing the shift stays elsewhere. */
+export function canTakePayment(user: AuthUser | null | undefined): boolean {
+  return hasPermission(user, 'PAYMENT_CREATE');
+}
+
 /** Waiter can remove only NEW (not yet sent) items. */
 export function canCancelOrderItem(
   user: AuthUser | null | undefined,

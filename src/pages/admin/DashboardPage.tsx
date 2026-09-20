@@ -37,6 +37,7 @@ const GROUPS: HubGroup[] = [
     color: '#b39a72',
     menu: 'shift',
     tiles: [
+      { key: 'closeShift', labelKey: 'cashier.closeShift', path: '/admin/pos?action=close' },
       { key: 'cashReports', labelKey: 'hub.cashReports', menu: 'cash-reports' },
       { key: 'viewReports', labelKey: 'hub.viewReports', menu: 'view-reports' },
     ],
@@ -105,3 +106,5 @@ export function DashboardPage() {
     </AdminPageFrame>
   );
 }
+// Default export so the router can code-split this screen.
+export default DashboardPage;

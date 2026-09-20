@@ -239,7 +239,7 @@ export function WaiterHallPage() {
             type="warning"
             showIcon
             style={{ marginBottom: 12 }}
-            message={t('waiter.shiftClosed')}
+            title={t('waiter.shiftClosed')}
             action={
               <Button size="small" type="primary" onClick={() => navigate(cashierHome(user?.role))}>
                 {t('cashier.openShift')}

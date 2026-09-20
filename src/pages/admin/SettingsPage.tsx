@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
+  Checkbox,
   NumberInput,
   PasswordInput,
   Radio,
@@ -31,6 +32,11 @@ type FormValues = {
   fiscalPassword: string;
   fiscalCashbox: string;
   fiscalApiKey: string;
+  fiscalVatEnabled: boolean;
+  fiscalTaxPercent: number;
+  fiscalZReportPath: string;
+  fiscalXReportPath: string;
+  fiscalMoneyOperationPath: string;
 };
 
 export function SettingsPage() {
@@ -59,6 +65,11 @@ export function SettingsPage() {
       fiscalPassword: '',
       fiscalCashbox: '',
       fiscalApiKey: '',
+      fiscalVatEnabled: false,
+      fiscalTaxPercent: 12,
+      fiscalZReportPath: '',
+      fiscalXReportPath: '',
+      fiscalMoneyOperationPath: '',
     },
     validate: {
       name: (v) => (v.trim() ? null : t('auth.required')),
@@ -76,9 +87,15 @@ export function SettingsPage() {
       fiscalMode: restaurant.fiscal?.mode || 'mock',
       fiscalApiUrl: restaurant.fiscal?.apiUrl || '',
       fiscalLogin: restaurant.fiscal?.login || '',
-      fiscalPassword: restaurant.fiscal?.password || '',
+      // Secrets are never sent back by the API; an empty field means "keep it".
+      fiscalPassword: '',
       fiscalCashbox: restaurant.fiscal?.cashboxUniqueNumber || '',
-      fiscalApiKey: restaurant.fiscal?.apiKey || '',
+      fiscalApiKey: '',
+      fiscalVatEnabled: Boolean(restaurant.fiscal?.vatEnabled),
+      fiscalTaxPercent: restaurant.fiscal?.taxPercent ?? 12,
+      fiscalZReportPath: restaurant.fiscal?.zReportPath || '',
+      fiscalXReportPath: restaurant.fiscal?.xReportPath || '',
+      fiscalMoneyOperationPath: restaurant.fiscal?.moneyOperationPath || '',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant?._id, restaurant?.fiscal?.mode]);
@@ -95,9 +112,15 @@ export function SettingsPage() {
           mode: values.fiscalMode,
           apiUrl: values.fiscalApiUrl.trim(),
           login: values.fiscalLogin.trim(),
-          password: values.fiscalPassword,
+          // Sent only when the operator typed a new one.
+          ...(values.fiscalPassword ? { password: values.fiscalPassword } : {}),
+          ...(values.fiscalApiKey.trim() ? { apiKey: values.fiscalApiKey.trim() } : {}),
           cashboxUniqueNumber: values.fiscalCashbox.trim(),
-          apiKey: values.fiscalApiKey.trim(),
+          vatEnabled: values.fiscalVatEnabled,
+          taxPercent: Math.trunc(values.fiscalTaxPercent),
+          zReportPath: values.fiscalZReportPath.trim(),
+          xReportPath: values.fiscalXReportPath.trim(),
+          moneyOperationPath: values.fiscalMoneyOperationPath.trim(),
         },
       });
     },
@@ -171,9 +194,64 @@ export function SettingsPage() {
             />
             <TextInput label={t('admin.fiscalApiUrl')} placeholder="https://devwkassa.webkassa.kz/api" {...form.getInputProps('fiscalApiUrl')} />
             <TextInput label={t('admin.fiscalLogin')} {...form.getInputProps('fiscalLogin')} />
-            <PasswordInput label={t('admin.fiscalPassword')} {...form.getInputProps('fiscalPassword')} />
+            <PasswordInput
+              label={t('admin.fiscalPassword')}
+              placeholder={
+                restaurant?.fiscal?.hasPassword ? t('admin.fiscalSecretSet') : undefined
+              }
+              description={t('admin.fiscalSecretHint')}
+              {...form.getInputProps('fiscalPassword')}
+            />
             <TextInput label={t('admin.fiscalCashbox')} {...form.getInputProps('fiscalCashbox')} />
-            <TextInput label={t('admin.fiscalApiKey')} {...form.getInputProps('fiscalApiKey')} />
+            <PasswordInput
+              label={t('admin.fiscalApiKey')}
+              placeholder={
+                restaurant?.fiscal?.hasApiKey ? t('admin.fiscalSecretSet') : undefined
+              }
+              description={t('admin.fiscalSecretHint')}
+              {...form.getInputProps('fiscalApiKey')}
+            />
+
+            <Checkbox
+              label={t('admin.fiscalVat')}
+              {...form.getInputProps('fiscalVatEnabled', { type: 'checkbox' })}
+            />
+            {form.values.fiscalVatEnabled && (
+              <NumberInput
+                label={t('admin.fiscalTaxPercent')}
+                min={0}
+                max={100}
+                {...form.getInputProps('fiscalTaxPercent')}
+              />
+            )}
+
+            {/* Cabinets are issued against different Webkassa API generations,
+                so the paths are overridable without a code change. */}
+            {form.values.fiscalMode === 'webkassa' && (
+              <>
+                <TextInput
+                  label="Z-report path"
+                  placeholder="/ZReport"
+                  {...form.getInputProps('fiscalZReportPath')}
+                />
+                <TextInput
+                  label="X-report path"
+                  placeholder="/XReport"
+                  {...form.getInputProps('fiscalXReportPath')}
+                />
+                <TextInput
+                  label="Money operation path"
+                  placeholder="/MoneyOperation"
+                  {...form.getInputProps('fiscalMoneyOperationPath')}
+                />
+                {restaurant?.fiscal?.cashboxRegistrationNumber ? (
+                  <Text size="sm" c="dimmed">
+                    РНМ ККМ: {restaurant.fiscal.cashboxRegistrationNumber}
+                    {restaurant.fiscal.ofdName ? ` · ${restaurant.fiscal.ofdName}` : ''}
+                  </Text>
+                ) : null}
+              </>
+            )}
 
             <Button type="submit" loading={saveMutation.isPending} disabled={!restaurant}>
               {t('app.save')}
@@ -184,3 +262,5 @@ export function SettingsPage() {
     </AdminPageFrame>
   );
 }
+// Default export so the router can code-split this screen.
+export default SettingsPage;

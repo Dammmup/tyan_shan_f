@@ -35,6 +35,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { ApplyDiscountModal } from '../../components/ApplyDiscountModal';
 import { ReleaseTableModal } from '../../components/ReleaseTableModal';
 import { SetPrepaidModal } from '../../components/SetPrepaidModal';
+import { TakePaymentModal } from '../../components/TakePaymentModal';
 import { StaffHeader } from '../../components/StaffHeader';
 import { menuApi, ordersApi, tablesApi } from '../../api/endpoints';
 import { formatMoney, itemLineTotalTiyns, orderDueTiyns } from '../../utils/money';
@@ -44,6 +45,7 @@ import {
   canApplyDiscount,
   canCancelOrderItem,
   canCancelWholeOrder,
+  canTakePayment as canTakePaymentFor,
   isAdminRole,
   isElevatedFloor,
 } from '../../utils/roles';
@@ -83,6 +85,7 @@ export function WaiterOrderPage() {
   const [targetTableId, setTargetTableId] = useState<string | undefined>();
   const [prepaidOpen, setPrepaidOpen] = useState(false);
   const [precheckPreviewOpen, setPrecheckPreviewOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const bottomBarRef = useRef<HTMLDivElement>(null);
@@ -206,6 +209,13 @@ export function WaiterOrderPage() {
   });
 
   const order = orderQuery.data;
+  // Nothing to settle until something is on the bill, and a closed check is done.
+  const canTakePayment =
+    canTakePaymentFor(user) &&
+    Boolean(order) &&
+    order?.status !== 'PAID' &&
+    order?.status !== 'CANCELLED' &&
+    (order?.items || []).some((i) => i.status !== 'CANCELLED');
   const newItems = useMemo(
     () => (order?.items || []).filter((i) => i.status === 'NEW'),
     [order],
@@ -466,6 +476,16 @@ export function WaiterOrderPage() {
           style={{ flex: '1 1 100px' }}
         >
           {precheckDone && !canReprintPrecheck ? t('waiter.precheckDone') : t('waiter.precheck')}
+        </Button>
+        <Button
+          type="primary"
+          size="large"
+          icon={<DollarOutlined />}
+          disabled={!canTakePayment}
+          onClick={() => setPayOpen(true)}
+          style={{ flex: '1 1 120px' }}
+        >
+          {t('waiter.payAtTable')}
         </Button>
         <Button
           size="large"
@@ -980,6 +1000,15 @@ export function WaiterOrderPage() {
           {t('waiter.transferAll')}
         </Button>
       </Modal>
+
+      {order && (
+        <TakePaymentModal
+          open={payOpen}
+          order={order}
+          onClose={() => setPayOpen(false)}
+          onPaid={() => navigate(waiterHome(user?.role))}
+        />
+      )}
 
       <ApplyDiscountModal
         open={discountOpen}

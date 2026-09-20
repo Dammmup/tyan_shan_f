@@ -19,7 +19,12 @@
     "success": "Сәтті",
     "confirm": "Растау",
     "empty": "Дерек жоқ",
-    "language": "Тіл"
+    "language": "Тіл",
+    "close": "Жабу",
+    "all": "Барлығы",
+    "details": "Толығырақ",
+    "retry": "Қайталау",
+    "menu": "Мәзір"
   },
   "auth": {
     "loginTitle": "Жүйеге кіру",
@@ -130,7 +135,8 @@
     "prepaid": "Алдын ала төлем",
     "prepaidHint": "Қонақ үстел үшін қалдырған сома. Соңғы төлемде есептеледі.",
     "due": "Төлеуге",
-    "shiftClosed": "Ауысым ашылмаған — жаңа үстел ашуға және тапсырыс жіберуге болмайды. Кассада ауысымды ашыңыз."
+    "shiftClosed": "Ауысым ашылмаған — жаңа үстел ашуға және тапсырыс жіберуге болмайды. Кассада ауысымды ашыңыз.",
+    "payAtTable": "Төлемді қабылдау"
   },
   "kitchen": {
     "title": "Ас үй / Бар",
@@ -160,7 +166,20 @@
     "cashIn": "Салым",
     "cashOut": "Алу",
     "cashComment": "Пікір",
-    "fiscalReceipt": "Чек"
+    "fiscalReceipt": "Чек",
+    "closeBlocked": "Ауысымды жабуға болмайды",
+    "pendingSettlement": "Алдын ала чек басылған, төлем тіркелмеген",
+    "pendingSettlementHint": "Бұл үстелдерді жабыңыз (қалай төлегенін көрсетіңіз) немесе тапсырысты жойыңыз.",
+    "unsentReceipts": "Чектер ОФД-ға жеткен жоқ",
+    "unsentReceiptsHint": "Чек ОФД-ға жеткенше ауысымды жабуға болмайды. Қайта жіберіңіз.",
+    "retryFiscal": "Қайта жіберу",
+    "readyToClose": "Бәрі жабылды — ауысымды жабуға болады",
+    "xReport": "X-есеп",
+    "zReportDone": "Z-есеп № {{number}}",
+    "zReportFailed": "Z-есеп өтпеді",
+    "forceClose": "Z-есепсіз жабу",
+    "forceCloseHint": "Ауысым жүйеде жабылады, бірақ фискалдық ауысым ашық қалады — оны ОФД кабинетінде жабу керек.",
+    "closeNote": "Жабу түсініктемесі"
   },
   "admin": {
     "dashboard": "Дашборд",
@@ -238,7 +257,18 @@
     "fiscalLogin": "Login",
     "fiscalPassword": "Password",
     "fiscalCashbox": "CashboxUniqueNumber",
-    "fiscalApiKey": "API Key (опц.)"
+    "fiscalApiKey": "API Key (опц.)",
+    "printJobs": "Басып шығару",
+    "printJobsHint": "Термопринтерге жіберілген тапсырмалар",
+    "printJobStatus": "Мәртебе",
+    "printJobRetry": "Қайта басып шығару",
+    "printJobEmpty": "Тапсырмалар жоқ",
+    "reportCancellations": "Жоюлар",
+    "fiscalSettings": "Фискалдау",
+    "fiscalVat": "ҚҚС төлеушісі",
+    "fiscalTaxPercent": "ҚҚС мөлшерлемесі, %",
+    "fiscalSecretSet": "берілген",
+    "fiscalSecretHint": "Өзгертпеу үшін бос қалдырыңыз"
   },
   "hub": {
     "groupOrder": "Тапсырыс",
@@ -306,5 +336,40 @@
     "AVAILABLE": "Қолжетімді",
     "STOPPED": "Стоп",
     "HIDDEN": "Жасырын"
+  },
+  "report": {
+    "total": "Барлығы",
+    "periodDay": "Күн",
+    "periodRange": "Кезең",
+    "periodShift": "Ауысым",
+    "from": "Бастап",
+    "to": "Дейін",
+    "pickShift": "Ауысымды таңдаңыз",
+    "gross": "Мәзір бойынша",
+    "discountShare": "Жеңілдік",
+    "serviceShare": "Қызмет көрсету",
+    "net": "Түсімге",
+    "qty": "Саны",
+    "orders": "Чектер",
+    "guests": "Қонақтар",
+    "avgCheck": "Орташа чек",
+    "prepaid": "соның ішінде алдын ала төлем",
+    "change": "Қайтарым",
+    "subtotal": "Мәзір бойынша сома",
+    "discount": "Жеңілдіктер",
+    "service": "Қызмет көрсету",
+    "revenue": "Түсім",
+    "payments": "Төленді",
+    "reconciled": "Түсім төлемдермен сәйкес келеді",
+    "notReconciled": "Түсім мен төлемдер айырмасы: {{delta}}",
+    "cancellations": "Жоюлар",
+    "cancelledItems": "Жойылған тағамдар",
+    "cancelledOrders": "Жойылған тапсырыстар",
+    "afterSend": "жіберілгеннен кейін",
+    "byUser": "Қызметкерлер бойынша",
+    "cancelledBy": "Кім жойды",
+    "fromStatus": "Жоюға дейінгі мәртебе",
+    "noCancellations": "Бұл кезеңде жоюлар жоқ",
+    "openTotal": "Ашық үстелдерде"
   }
 }

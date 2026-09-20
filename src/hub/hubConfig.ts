@@ -10,6 +10,7 @@ export type HubReportId =
   | 'waiters'
   | 'products'
   | 'payments'
+  | 'cancellations'
   | 'shifts'
   | 'paid-orders'
   | 'open-orders'
@@ -73,6 +74,11 @@ export const HUB_MENUS: Record<string, HubMenu> = {
         action: { type: 'report', report: 'payments' },
       },
       {
+        id: 'by-cancellations',
+        labelKey: 'admin.reportCancellations',
+        action: { type: 'report', report: 'cancellations' },
+      },
+      {
         id: 'by-shifts',
         labelKey: 'admin.reportShifts',
         action: { type: 'report', report: 'shifts' },
@@ -130,6 +136,11 @@ export const HUB_MENUS: Record<string, HubMenu> = {
         action: { type: 'report', report: 'payments' },
       },
       {
+        id: 'cancellations',
+        labelKey: 'admin.reportCancellations',
+        action: { type: 'report', report: 'cancellations' },
+      },
+      {
         id: 'shifts',
         labelKey: 'admin.reportShifts',
         action: { type: 'report', report: 'shifts' },
@@ -177,6 +188,12 @@ export const HUB_MENUS: Record<string, HubMenu> = {
     id: 'shift',
     titleKey: 'hub.groupShift',
     items: [
+      // The cashier screen owns opening, closing and drawer moves; without these
+      // entries the hub had no route to closing the shift at all.
+      { id: 'open-shift', labelKey: 'cashier.openShift', action: { type: 'path', to: '/admin/pos?action=open' } },
+      { id: 'close-shift', labelKey: 'cashier.closeShift', action: { type: 'path', to: '/admin/pos?action=close' } },
+      { id: 'cash-in', labelKey: 'cashier.cashIn', action: { type: 'path', to: '/admin/pos?action=cash-in' } },
+      { id: 'cash-out', labelKey: 'cashier.cashOut', action: { type: 'path', to: '/admin/pos?action=cash-out' } },
       { id: 'cash-reports', labelKey: 'hub.cashReports', menu: 'cash-reports' },
       { id: 'view-reports', labelKey: 'hub.viewReports', menu: 'view-reports' },
     ],
@@ -228,6 +245,7 @@ export function resolveHubAction(action: HubLeafAction): string {
     waiters: '/admin/reports/view/waiters',
     products: '/admin/reports/view/products',
     payments: '/admin/reports/view/payments',
+    cancellations: '/admin/reports/view/cancellations',
     shifts: '/admin/reports/view/shifts',
     'paid-orders': '/admin/reports/view/paid-orders',
     'open-orders': '/admin/reports/view/open-orders',

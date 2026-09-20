@@ -550,6 +550,7 @@ export function MenuPage() {
               <Text fw={700} mb="sm">
                 {t('admin.modifiers')}
               </Text>
+              <Table.ScrollContainer minWidth={320}>
               <Table>
                 <Table.Thead>
                   <Table.Tr>
@@ -597,6 +598,7 @@ export function MenuPage() {
                   )}
                 </Table.Tbody>
               </Table>
+              </Table.ScrollContainer>
             </Paper>
           </Group>
         </Tabs.Panel>
@@ -684,3 +686,5 @@ export function MenuPage() {
     </AdminPageFrame>
   );
 }
+// Default export so the router can code-split this screen.
+export default MenuPage;

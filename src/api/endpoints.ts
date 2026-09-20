@@ -1,5 +1,6 @@
 import type {
   AuditLogEntry,
+  CancellationsReport,
   Category,
   DashboardStats,
   Discount,
@@ -14,13 +15,19 @@ import type {
   PaymentMethod,
   PaymentSplit,
   Printer,
+  PrintJob,
   Product,
   ProductAvailability,
   ProductRecipe,
+  ReportRow,
+  ReportTableResult,
   Role,
   Restaurant,
   Shift,
+  ShiftCloseBlockers,
+  ShiftReport,
   Table,
+  UnsentReceipt,
 } from '../types';
 import { api } from './client';
 import { useAuthStore } from '../stores/authStore';
@@ -203,22 +210,39 @@ export const paymentsApi = {
     orderId: string;
     method: PaymentMethod;
     amountTiyns?: number;
+    /** Cash handed over; the server derives the change from it. */
     receivedCashTiyns?: number;
     splits?: PaymentSplit[];
   }) => {
     const amountTiyns =
-      body.amountTiyns ??
-      body.splits?.reduce((s, p) => s + p.amountTiyns, 0) ??
-      0;
+      body.amountTiyns ?? body.splits?.reduce((s, p) => s + p.amountTiyns, 0) ?? 0;
     return api
       .post('/payments', {
         orderId: body.orderId,
         method: body.method,
         amountTiyns,
         splits: body.splits,
+        ...(body.receivedCashTiyns != null
+          ? { receivedCashTiyns: body.receivedCashTiyns }
+          : {}),
       })
       .then((r) => r.data);
   },
+  /** Checks the OFD has not accepted yet. */
+  unsentFiscal: () =>
+    api
+      .get<UnsentReceipt[]>('/payments/fiscal/unsent', { params: withRestaurant() })
+      .then((r) => r.data),
+  retryFiscal: (paymentId: string) =>
+    api.post(`/payments/fiscal/${paymentId}/retry`).then((r) => r.data),
+  xReport: () =>
+    api
+      .post<{ ok: boolean; skipped?: boolean; error?: string; reportNumber?: string }>(
+        '/payments/fiscal/x-report',
+        {},
+        { params: withRestaurant() },
+      )
+      .then((r) => r.data),
 };
 
 export const shiftsApi = {
@@ -227,11 +251,20 @@ export const shiftsApi = {
     api.get<Shift[]>('/shifts', { params: { limit } }).then((r) => r.data),
   open: (openingCashTiyns: number) =>
     api.post<Shift>('/shifts/open', { openingCashTiyns }).then((r) => r.data),
-  close: async (closingCashTiyns: number) => {
+  /** What currently stands in the way of closing the shift. */
+  closeBlockers: () =>
+    api
+      .get<ShiftCloseBlockers>('/shifts/close-blockers', { params: withRestaurant() })
+      .then((r) => r.data),
+  close: async (closingCashTiyns: number, opts?: { closeNote?: string; forceWithoutZReport?: boolean }) => {
     const current = await api.get<Shift | null>('/shifts/current').then((r) => r.data);
     if (!current?._id) throw new Error('No open shift');
     return api
-      .post<Shift>(`/shifts/${current._id}/close`, { actualCashTiyns: closingCashTiyns })
+      .post<Shift>(`/shifts/${current._id}/close`, {
+        actualCashTiyns: closingCashTiyns,
+        ...(opts?.closeNote ? { closeNote: opts.closeNote } : {}),
+        ...(opts?.forceWithoutZReport ? { forceWithoutZReport: true } : {}),
+      })
       .then((r) => r.data);
   },
   cashIn: async (amountTiyns: number, comment?: string) => {
@@ -310,63 +343,148 @@ export const discountsApi = {
       .then((r) => r.data),
 };
 
+/**
+ * Scope shared by every report: one day, a range, or a single shift. `shiftId`
+ * wins over the dates, matching the server.
+ */
+export type ReportScopeParams = {
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  shiftId?: string;
+};
+
+function scopeParams(scope?: ReportScopeParams | string) {
+  if (!scope) return withRestaurant({});
+  const s = typeof scope === 'string' ? { date: scope } : scope;
+  return withRestaurant({
+    ...(s.shiftId ? { shiftId: s.shiftId } : {}),
+    ...(s.date ? { date: s.date } : {}),
+    ...(s.dateFrom ? { dateFrom: s.dateFrom } : {}),
+    ...(s.dateTo ? { dateTo: s.dateTo } : {}),
+  });
+}
+
+type ApiTableResponse<TRow> = {
+  rows: TRow[];
+  total: Record<string, number>;
+  scope?: ReportTableResult['scope'];
+  summary?: ReportTableResult['summary'];
+};
+
+function toTable<TRow>(
+  data: ApiTableResponse<TRow>,
+  map: (row: TRow) => ReportRow,
+): ReportTableResult {
+  const rows = (data.rows || []).map(map);
+  return {
+    rows,
+    total: {
+      count: rows.reduce((s, r) => s + (r.count || 0), 0),
+      amountTiyns: rows.reduce((s, r) => s + (r.amountTiyns || 0), 0),
+    },
+    scope: data.scope,
+    summary: data.summary,
+  };
+}
+
 export const reportsApi = {
-  dashboard: (date?: string) =>
+  dashboard: (scope?: ReportScopeParams | string) =>
     api
-      .get<DashboardStats>('/reports/dashboard/today', {
-        params: withRestaurant(date ? { date } : {}),
-      })
+      .get<DashboardStats>('/reports/dashboard/today', { params: scopeParams(scope) })
       .then((r) => r.data),
-  waiters: (date?: string) =>
+
+  waiters: (scope?: ReportScopeParams | string) =>
     api
-      .get<Array<{ _id: string; orders: number; revenueTiyns: number }>>('/reports/by-waiters', {
-        params: withRestaurant(date ? { date } : {}),
-      })
+      .get<
+        ApiTableResponse<{
+          _id: string;
+          orders: number;
+          guests: number;
+          revenueTiyns: number;
+          discountTiyns: number;
+          averageCheckTiyns: number;
+        }>
+      >('/reports/by-waiters', { params: scopeParams(scope) })
       .then((r) =>
-        r.data.map((row) => ({
+        toTable(r.data, (row) => ({
           label: String(row._id || '—'),
           count: row.orders,
           amountTiyns: row.revenueTiyns,
+          extra: {
+            guests: row.guests,
+            averageCheckTiyns: row.averageCheckTiyns,
+            discountTiyns: row.discountTiyns,
+          },
         })),
       ),
-  products: (date?: string) =>
+
+  products: (scope?: ReportScopeParams | string) =>
     api
-      .get<Array<{ _id: { name?: string }; qty: number; revenueTiyns: number }>>(
-        '/reports/by-products',
-        { params: withRestaurant(date ? { date } : {}) },
-      )
+      .get<
+        ApiTableResponse<{
+          _id: { name?: string };
+          qty: number;
+          grossTiyns: number;
+          discountTiyns: number;
+          serviceTiyns: number;
+          netTiyns: number;
+        }>
+      >('/reports/by-products', { params: scopeParams(scope) })
       .then((r) =>
-        r.data.map((row) => ({
+        toTable(r.data, (row) => ({
           label: row._id?.name || '—',
           count: row.qty,
-          amountTiyns: row.revenueTiyns,
+          // Net of the allocated discount and service charge, so the column
+          // adds up to the same revenue the dashboard shows.
+          amountTiyns: row.netTiyns,
+          extra: {
+            grossTiyns: row.grossTiyns,
+            discountTiyns: row.discountTiyns,
+            serviceTiyns: row.serviceTiyns,
+          },
         })),
       ),
-  payments: (date?: string) =>
+
+  payments: (scope?: ReportScopeParams | string) =>
     api
-      .get<Array<{ _id: string; count: number; amountTiyns: number }>>(
-        '/reports/by-payment-methods',
-        { params: withRestaurant(date ? { date } : {}) },
-      )
+      .get<
+        ApiTableResponse<{
+          _id: string;
+          count: number;
+          amountTiyns: number;
+          prepaidTiyns: number;
+        }>
+      >('/reports/by-payment-methods', { params: scopeParams(scope) })
       .then((r) =>
-        r.data.map((row) => ({
+        toTable(r.data, (row) => ({
           label: String(row._id || '—'),
           count: row.count,
           amountTiyns: row.amountTiyns,
+          extra: { prepaidTiyns: row.prepaidTiyns },
         })),
       ),
+
+  cancellations: (scope?: ReportScopeParams | string) =>
+    api
+      .get<CancellationsReport>('/reports/cancellations', { params: scopeParams(scope) })
+      .then((r) => r.data),
+
   shift: (id: string) =>
     api
-      .get<{
-        shift: Shift;
-        paymentsCount: number;
-        paymentsTotalTiyns: number;
-        ordersCount: number;
-        paidOrders: number;
-        cancelledOrders?: number;
-        byMethod?: Record<string, { count: number; amountTiyns: number }>;
-      } | null>(`/reports/shifts/${id}`, { params: withRestaurant() })
+      .get<ShiftReport | null>(`/reports/shifts/${id}`, { params: withRestaurant() })
       .then((r) => r.data),
+};
+
+export const printJobsApi = {
+  list: (status?: PrintJob['status']) =>
+    api
+      .get<PrintJob[]>('/printers/print-jobs', {
+        params: withRestaurant(status ? { status } : {}),
+      })
+      .then((r) => r.data),
+  retry: (id: string) =>
+    api.post<PrintJob>(`/printers/print-jobs/${id}/retry`).then((r) => r.data),
 };
 
 export const auditApi = {
