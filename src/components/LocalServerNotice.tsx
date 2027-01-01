@@ -20,7 +20,7 @@ type Words = Record<'offline' | 'BACKUP_LOCAL' | 'BACKUP_CLOUD' | 'BACKUP_EXTRA'
 const WORDS: Record<string, Words> = {
   ru: {
     offline: 'Нет связи с компьютером кассы. Проверьте Wi-Fi и включён ли компьютер.',
-    BACKUP_LOCAL: 'Копия базы не делается. Последняя: {lastOkAt}. Откройте «Тянь-Шань: управление» на компьютере кассы.',
+    BACKUP_LOCAL: 'Копия базы не делается. Последняя: {lastOkAt}. Откройте «Тянь-Шань управление» на компьютере кассы.',
     BACKUP_CLOUD: 'Копия базы не уходит в облако. Последняя: {lastOkAt}. Проверьте интернет на компьютере кассы.',
     BACKUP_EXTRA: 'Копия базы не записывается во вторую папку. Последняя: {lastOkAt}. Проверьте флешку или диск.',
     DISK_LOW: 'На компьютере кассы осталось {freeGb} ГБ. Освободите место, иначе касса остановится.',
@@ -29,7 +29,7 @@ const WORDS: Record<string, Words> = {
   },
   kk: {
     offline: 'Касса компьютерімен байланыс жоқ. Wi-Fi мен компьютердің қосулы тұрғанын тексеріңіз.',
-    BACKUP_LOCAL: 'Дерекқордың көшірмесі жасалмай жатыр. Соңғысы: {lastOkAt}. Касса компьютерінде «Тянь-Шань: управление» бағдарламасын ашыңыз.',
+    BACKUP_LOCAL: 'Дерекқордың көшірмесі жасалмай жатыр. Соңғысы: {lastOkAt}. Касса компьютерінде «Тянь-Шань управление» бағдарламасын ашыңыз.',
     BACKUP_CLOUD: 'Дерекқордың көшірмесі бұлтқа жіберілмей жатыр. Соңғысы: {lastOkAt}. Касса компьютеріндегі интернетті тексеріңіз.',
     BACKUP_EXTRA: 'Көшірме екінші қалтаға жазылмай жатыр. Соңғысы: {lastOkAt}. Флешканы немесе дискіні тексеріңіз.',
     DISK_LOW: 'Касса компьютерінде {freeGb} ГБ орын қалды. Орын босатыңыз, әйтпесе касса тоқтайды.',
@@ -38,7 +38,7 @@ const WORDS: Record<string, Words> = {
   },
   en: {
     offline: 'No connection to the till computer. Check the Wi-Fi and that the computer is on.',
-    BACKUP_LOCAL: 'The database is not being backed up. Last copy: {lastOkAt}. Open «Тянь-Шань: управление» on the till computer.',
+    BACKUP_LOCAL: 'The database is not being backed up. Last copy: {lastOkAt}. Open «Тянь-Шань управление» on the till computer.',
     BACKUP_CLOUD: 'Backups are not reaching the cloud. Last copy: {lastOkAt}. Check the internet on the till computer.',
     BACKUP_EXTRA: 'Backups are not reaching the second folder. Last copy: {lastOkAt}. Check the USB drive or disk.',
     DISK_LOW: 'The till computer has {freeGb} GB left. Free up space, or the till will stop.',
