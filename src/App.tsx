@@ -5,6 +5,7 @@ import ruRU from 'antd/locale/ru_RU';
 import enUS from 'antd/locale/en_US';
 import { useTranslation } from 'react-i18next';
 import { AppRouter } from './routes';
+import { LocalServerNotice } from './components/LocalServerNotice';
 import { RestaurantTimezoneSync } from './components/RestaurantTimezoneSync';
 import { appTheme } from './theme';
 
@@ -38,6 +39,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <Providers>
         <RestaurantTimezoneSync />
+        <LocalServerNotice />
         <AppRouter />
       </Providers>
     </QueryClientProvider>
