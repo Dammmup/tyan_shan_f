@@ -110,8 +110,12 @@ export function LiveUpdates() {
     const socket = connectSocket();
     let seenBefore = false;
     const onReady = () => {
-      // Whatever happened while the connection was down was not announced.
-      if (seenBefore) void queryClient.invalidateQueries();
+      // Whatever happened while the connection was down was not announced. And
+      // a page opened without a connection stands on an error until asked again.
+      const everything = seenBefore;
+      void queryClient.invalidateQueries({
+        predicate: ({ state }) => everything || state.status === 'error',
+      });
       seenBefore = true;
     };
     const onAny = (event: string, payload: unknown) => {

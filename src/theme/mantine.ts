@@ -59,7 +59,7 @@ export const mantineTheme = createTheme({
       defaultProps: {
         centered: true,
         radius: 'lg',
-        overlayProps: { backgroundOpacity: 0.45, blur: 4 },
+        overlayProps: { backgroundOpacity: 0.45 },
       },
     },
     Paper: {
