@@ -18,6 +18,8 @@ export function getSocket(): Socket {
   const created = io(wsUrl, {
     autoConnect: false,
     transports: ['websocket', 'polling'],
+    // Some routers and antiviruses cut websockets; plain requests get through.
+    tryAllTransports: true,
     reconnectionDelayMax: 5_000,
     // Read on every attempt: the token changes every quarter of an hour.
     auth: (cb) => cb({ token: useAuthStore.getState().accessToken }),

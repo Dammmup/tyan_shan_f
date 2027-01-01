@@ -51,6 +51,8 @@ interface DishesReady {
   items: string[];
 }
 
+const FALLBACK_MS = 10_000;
+
 /**
  * One live connection for the whole app: screens refresh by themselves, and a
  * waiter hears about ready dishes whatever page they are on.
@@ -124,7 +126,12 @@ export function LiveUpdates() {
     };
     socket.on('SESSION_READY', onReady);
     socket.onAny(onAny);
+    // Without the live connection the screens still keep up, only slower.
+    const fallback = window.setInterval(() => {
+      if (!socket.connected) void queryClient.invalidateQueries({ type: 'active' });
+    }, FALLBACK_MS);
     return () => {
+      window.clearInterval(fallback);
       socket.off('SESSION_READY', onReady);
       socket.offAny(onAny);
       disconnectSocket();
