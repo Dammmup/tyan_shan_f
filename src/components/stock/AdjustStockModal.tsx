@@ -37,7 +37,7 @@ export function AdjustStockModal({ target, onClose }: { target: StockTarget; onC
           if (ready) {
             save.mutate({
               delta: Math.round(delta * 1000) / 1000,
-              reason: reason.trim() || t(`stock.${kind}`),
+              reason: reason.trim() || t(`stock.kind.${kind}`),
             });
           }
         }}
@@ -49,7 +49,7 @@ export function AdjustStockModal({ target, onClose }: { target: StockTarget; onC
             onChange={(v) => setKind(v as Kind)}
             data={(['in', 'out', 'count'] as const).map((value) => ({
               value,
-              label: t(`stock.${value}`),
+              label: t(`stock.kind.${value}`),
             }))}
           />
           <NumberInput

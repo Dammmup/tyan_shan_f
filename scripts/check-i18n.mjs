@@ -14,6 +14,7 @@ const DYNAMIC = [
   'fiscal.status',
   'fiscal.type',
   'itemStatus',
+  'kitchenStatus',
   'orderStatus',
   'payment',
   'permission',
@@ -23,7 +24,7 @@ const DYNAMIC = [
   'settings.depositMode',
   'settings.fiscalMode',
   'settings.path',
-  'stock',
+  'stock.kind',
   'tableStatus',
 ];
 
@@ -60,7 +61,12 @@ const used = new Set(
 );
 for (const m of source.matchAll(/\bt\(\s*['"]([^'"]+)['"]/g)) used.add(m[1]);
 
-const isDynamic = (key) => DYNAMIC.some((group) => key.startsWith(`${group}.`));
+const isDynamic = (key) =>
+  DYNAMIC.some((group) => {
+    if (!key.startsWith(`${group}.`)) return false;
+    // Means of payment share a group with plain texts; only codes are in capitals.
+    return group !== 'payment' || /^[A-Z]+$/.test(key.slice(group.length + 1));
+  });
 const problems = [];
 for (const lang of LANGUAGES) {
   const have = texts[lang];
