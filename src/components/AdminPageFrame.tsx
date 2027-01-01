@@ -28,7 +28,7 @@ export function AdminPageFrame({ title, hint, actions, children, padBottom }: Pr
     >
       <Stack gap="md">
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-          <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
             <Title
               order={2}
               style={{

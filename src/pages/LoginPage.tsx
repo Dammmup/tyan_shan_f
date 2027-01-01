@@ -2,115 +2,78 @@ import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, Tabs, Typography } from 'antd';
 import { LockOutlined, MailOutlined, NumberOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { LanguageSwitch } from '../components/ProfileControls';
 import { useAuthStore } from '../stores/authStore';
-import { getHomePath } from '../utils/roles';
-import { connectSocket } from '../websocket/socket';
+import { apiMessage } from '../utils/apiError';
 
 const { Title, Paragraph } = Typography;
 
+/** The guard of this page moves the person on as soon as the session exists. */
 export function LoginPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const loginPin = useAuthStore((s) => s.loginPin);
+  const [pinForm] = Form.useForm<{ pin: string }>();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const afterLogin = (role: string) => {
-    connectSocket();
-    navigate(getHomePath(role), { replace: true });
-  };
-
-  const onPassword = async (values: { email: string; password: string }) => {
+  const signIn = async (attempt: () => Promise<unknown>) => {
     setLoading(true);
     setError(null);
     try {
-      const user = await login(values.email, values.password);
-      afterLogin(user.role);
-    } catch {
-      setError(t('auth.loginFailed'));
+      await attempt();
+    } catch (failure) {
+      // Wrong code, locked for a while, or no connection: three different fixes.
+      setError(apiMessage(failure, t('auth.loginFailed')));
+      pinForm.resetFields();
     } finally {
       setLoading(false);
     }
   };
-
-  const onPin = async (values: { pin: string }) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await loginPin(values.pin);
-      afterLogin(user.role);
-    } catch {
-      setError(t('auth.loginFailed'));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const required = [{ required: true, message: t('auth.required') }];
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 16,
-        background:
-          'radial-gradient(ellipse at 20% 10%, #2f7a66 0%, transparent 45%), radial-gradient(ellipse at 90% 80%, #c4a574 0%, transparent 40%), linear-gradient(160deg, #0f2f28 0%, #1a453a 40%, #ebe4d8 100%)',
-      }}
-    >
-      <Card
-        style={{
-          width: '100%',
-          maxWidth: 440,
-          border: 'none',
-          boxShadow: '0 20px 50px rgba(15,47,40,0.25)',
-          background: 'rgba(250,247,241,0.96)',
-        }}
-        styles={{ body: { padding: 28 } }}
-      >
-        <Title
-          level={2}
-          style={{
-            marginBottom: 4,
-            fontFamily: 'Fraunces, serif',
-            color: '#143d34',
-            textAlign: 'center',
-          }}
-        >
+    <main className="login-page">
+      <Card className="login-card" styles={{ body: { padding: 28 } }}>
+        <Title level={1} className="login-title">
           {t('app.name')}
         </Title>
-        <Paragraph style={{ textAlign: 'center', color: '#5c6b63', marginBottom: 24 }}>
+        <Paragraph type="secondary" style={{ textAlign: 'center', marginBottom: 20 }}>
           {t('auth.loginTitle')}
         </Paragraph>
 
-        {error && (
-          <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />
-        )}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
 
         <Tabs
           centered
           defaultActiveKey="pin"
+          onChange={() => setError(null)}
           items={[
             {
               key: 'pin',
               label: t('auth.pinTab'),
               children: (
-                <Form layout="vertical" onFinish={(v) => void onPin(v)} size="large">
+                <Form
+                  form={pinForm}
+                  layout="vertical"
+                  size="large"
+                  onFinish={({ pin }) => void signIn(() => loginPin(pin))}
+                >
                   <Form.Item
                     name="pin"
                     label={t('auth.pin')}
-                    rules={[{ required: true, message: t('auth.required') }]}
+                    rules={[{ pattern: /^\d{4,8}$/, required: true, message: t('auth.pinRule') }]}
+                    validateTrigger="onSubmit"
                   >
-                    <Input
+                    <Input.Password
                       prefix={<NumberOutlined />}
                       inputMode="numeric"
                       maxLength={8}
-                      autoComplete="one-time-code"
+                      autoComplete="off"
                       autoFocus
                     />
                   </Form.Item>
-                  <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 48 }}>
+                  <Button type="primary" htmlType="submit" block loading={loading}>
                     {t('auth.submit')}
                   </Button>
                 </Form>
@@ -120,22 +83,20 @@ export function LoginPage() {
               key: 'password',
               label: t('auth.passwordTab'),
               children: (
-                <Form layout="vertical" onFinish={(v) => void onPassword(v)} size="large">
-                  <Form.Item
-                    name="email"
-                    label={t('auth.email')}
-                    rules={[{ required: true, message: t('auth.required') }]}
-                  >
-                    <Input prefix={<MailOutlined />} autoComplete="username" />
+                <Form<{ email: string; password: string }>
+                  layout="vertical"
+                  size="large"
+                  onFinish={({ email, password }) =>
+                    void signIn(() => login(email.trim(), password))
+                  }
+                >
+                  <Form.Item name="email" label={t('auth.email')} rules={required}>
+                    <Input prefix={<MailOutlined />} autoComplete="username" inputMode="email" />
                   </Form.Item>
-                  <Form.Item
-                    name="password"
-                    label={t('auth.password')}
-                    rules={[{ required: true, message: t('auth.required') }]}
-                  >
+                  <Form.Item name="password" label={t('auth.password')} rules={required}>
                     <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
                   </Form.Item>
-                  <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 48 }}>
+                  <Button type="primary" htmlType="submit" block loading={loading}>
                     {t('auth.submit')}
                   </Button>
                 </Form>
@@ -143,7 +104,10 @@ export function LoginPage() {
             },
           ]}
         />
+        <div style={{ marginTop: 20 }}>
+          <LanguageSwitch />
+        </div>
       </Card>
-    </div>
+    </main>
   );
 }

@@ -5,20 +5,28 @@ import type {
   DashboardStats,
   Discount,
   Employee,
+  GeneratedSecret,
   Hall,
+  HousePolicy,
   Ingredient,
   KitchenOrder,
-  KitchenStatus,
+  LoginResponse,
   Modifier,
   ModifierGroup,
   Order,
+  OrderItem,
+  OrderSummary,
   PaymentMethod,
   PaymentSplit,
   Printer,
+  PrinterAgent,
+  PrinterStatus,
   PrintJob,
   Product,
   ProductAvailability,
   ProductRecipe,
+  Receipt,
+  Refundable,
   ReportRow,
   ReportTableResult,
   Role,
@@ -27,6 +35,7 @@ import type {
   ShiftCloseBlockers,
   ShiftReport,
   Table,
+  Tender,
   UnsentReceipt,
 } from '../types';
 import { api } from './client';
@@ -68,8 +77,9 @@ export const menuApi = {
   updateCategory: (id: string, body: Partial<Category>) =>
     api.patch<Category>(`/menu/categories/${id}`, body).then((r) => r.data),
   removeCategory: (id: string) => api.delete(`/menu/categories/${id}`),
-  products: (categoryId?: string) =>
-    api.get<Product[]>('/menu/products', { params: { categoryId } }).then((r) => r.data),
+  /** With a hall, prices are the ones that hall charges. */
+  products: (params?: { categoryId?: string; hallId?: string }) =>
+    api.get<Product[]>('/menu/products', { params }).then((r) => r.data),
   stock: () => api.get<Product[]>('/menu/stock').then((r) => r.data),
   adjustStock: (id: string, body: { delta: number; reason?: string }) =>
     api.patch<Product>(`/menu/products/${id}/stock`, body).then((r) => r.data),
@@ -120,52 +130,34 @@ export const menuApi = {
   removeModifier: (id: string) => api.delete(`/menu/modifiers/${id}`),
 };
 
+type OrderAnswer = { order: Order; items?: OrderItem[] };
+
+/** The server sends the bill and its dishes side by side; screens want one thing. */
+function toOrder(data: OrderAnswer & Partial<Pick<Order, 'tableName' | 'waiterName' | 'number'>>): Order {
+  const { order, items, tableName, waiterName, number } = data;
+  return {
+    ...order,
+    items: items ?? [],
+    tableName: tableName ?? order.tableName,
+    waiterName: waiterName ?? order.waiterName,
+    number: number ?? order.number,
+  };
+}
+
+const OPEN_STATUSES = 'OPEN,IN_PROGRESS,READY,SERVED';
+
 export const ordersApi = {
-  list: (params?: { status?: string; open?: boolean }) => {
-    const query: Record<string, string | boolean | undefined> = {
-      status: params?.status,
-    };
-    if (params?.open) {
-      query.status = 'OPEN,IN_PROGRESS,READY,SERVED';
-    }
-    return api.get<Order[]>('/orders', { params: withRestaurant(query) }).then((r) => {
-      if (!params?.open) return r.data;
-      const openStatuses = new Set(['OPEN', 'IN_PROGRESS', 'READY', 'SERVED']);
-      return r.data.filter((o) => openStatuses.has(o.status));
-    });
-  },
-  byTable: async (tableId: string) => {
-    const raw = await api.get<Order | { order: Order; items: Order['items'] }>(
-      `/orders/by-table/${tableId}`,
-      { params: withRestaurant() },
-    );
-    const data = raw.data;
-    if (data && typeof data === 'object' && 'order' in data) {
-      return { ...data.order, items: data.items || [] };
-    }
-    return data as Order;
-  },
-  get: async (id: string) => {
-    const raw = await api.get<Order | { order: Order; items: Order['items'] }>(`/orders/${id}`);
-    const data = raw.data;
-    if (data && typeof data === 'object' && 'order' in data) {
-      return { ...data.order, items: data.items || [] };
-    }
-    return data as Order;
-  },
-  create: (body: { tableId: string; guests?: number }) =>
+  listOpen: () =>
     api
-      .post<Order | { order: Order; items?: Order['items'] }>(
-        '/orders',
-        withRestaurant(body as Record<string, unknown>),
-      )
-      .then((r) => {
-        const data = r.data;
-        if (data && typeof data === 'object' && 'order' in data) {
-          return { ...data.order, items: data.items || [] };
-        }
-        return data as Order;
-      }),
+      .get<OrderSummary[]>('/orders', { params: withRestaurant({ status: OPEN_STATUSES }) })
+      .then((r) => r.data),
+  byTable: (tableId: string) =>
+    api
+      .get<OrderAnswer>(`/orders/by-table/${tableId}`, { params: withRestaurant() })
+      .then((r) => toOrder(r.data)),
+  get: (id: string) => api.get<OrderAnswer>(`/orders/${id}`).then((r) => toOrder(r.data)),
+  create: (body: { tableId: string; guests?: number }) =>
+    api.post<OrderAnswer>('/orders', withRestaurant(body)).then((r) => toOrder(r.data)),
   addItem: (
     orderId: string,
     body: {
@@ -173,33 +165,31 @@ export const ordersApi = {
       quantity: number;
       modifierIds?: string[];
       note?: string;
+      clientRequestId: string;
     },
-  ) =>
-    api.post<Order | { order: Order; items: Order['items'] }>(`/orders/${orderId}/items`, body).then(async () =>
-      ordersApi.get(orderId),
-    ),
+  ) => api.post(`/orders/${orderId}/items`, body).then(() => ordersApi.get(orderId)),
   removeItem: (orderId: string, itemId: string) =>
-    api.delete(`/orders/${orderId}/items/${itemId}`).then(async () => ordersApi.get(orderId)),
-  cancel: (orderId: string) =>
-    api.post(`/orders/${orderId}/cancel`).then(async () => ordersApi.get(orderId)),
+    api.delete(`/orders/${orderId}/items/${itemId}`).then(() => ordersApi.get(orderId)),
+  cancel: (orderId: string) => api.post(`/orders/${orderId}/cancel`).then((r) => r.data),
   setPrepaid: (
     orderId: string,
-    body: { amountTiyns: number; method?: 'CASH' | 'CARD'; note?: string },
-  ) => api.post(`/orders/${orderId}/prepaid`, body).then(async () => ordersApi.get(orderId)),
+    body: { amountTiyns: number; method?: Tender; note?: string },
+  ) => api.post<OrderAnswer>(`/orders/${orderId}/prepaid`, body).then((r) => toOrder(r.data)),
   transfer: (orderId: string, body: { targetTableId: string; itemIds?: string[] }) =>
     api
-      .post<{ source: Order; target: Order }>(`/orders/${orderId}/transfer`, body)
-      .then((r) => r.data),
-  sendSuborder: (orderId: string, itemIds?: string[]) =>
-    api.post(`/orders/${orderId}/suborders`, { itemIds }).then(async () => ordersApi.get(orderId)),
+      .post<{ source: OrderAnswer; target: OrderAnswer }>(`/orders/${orderId}/transfer`, body)
+      .then((r) => ({ source: toOrder(r.data.source), target: toOrder(r.data.target) })),
+  sendToKitchen: (orderId: string, itemIds?: string[]) =>
+    api.post(`/orders/${orderId}/suborders`, { itemIds }).then(() => ordersApi.get(orderId)),
+  markServed: (orderId: string, itemIds?: string[]) =>
+    api.post(`/orders/${orderId}/served`, { itemIds }).then(() => ordersApi.get(orderId)),
   precheck: (orderId: string) =>
     api.post<{ ok: boolean; printJobId: string }>(`/orders/${orderId}/precheck`).then((r) => r.data),
 };
 
 export const kitchenApi = {
-  list: (status?: KitchenStatus) =>
-    api.get<KitchenOrder[]>('/kitchen', { params: { status } }).then((r) => r.data),
-  accept: (id: string) => api.post<KitchenOrder>(`/kitchen/${id}/accept`).then((r) => r.data),
+  list: () =>
+    api.get<KitchenOrder[]>('/kitchen', { params: withRestaurant() }).then((r) => r.data),
   cooking: (id: string) => api.post<KitchenOrder>(`/kitchen/${id}/cooking`).then((r) => r.data),
   ready: (id: string) => api.post<KitchenOrder>(`/kitchen/${id}/ready`).then((r) => r.data),
   served: (id: string) => api.post<KitchenOrder>(`/kitchen/${id}/served`).then((r) => r.data),
@@ -209,32 +199,45 @@ export const paymentsApi = {
   create: (body: {
     orderId: string;
     method: PaymentMethod;
-    amountTiyns?: number;
+    /** What the screen showed; the server refuses if the bill has changed since. */
+    amountTiyns: number;
     /** Cash handed over; the server derives the change from it. */
     receivedCashTiyns?: number;
     splits?: PaymentSplit[];
-  }) => {
-    const amountTiyns =
-      body.amountTiyns ?? body.splits?.reduce((s, p) => s + p.amountTiyns, 0) ?? 0;
-    return api
-      .post('/payments', {
-        orderId: body.orderId,
-        method: body.method,
-        amountTiyns,
-        splits: body.splits,
-        ...(body.receivedCashTiyns != null
-          ? { receivedCashTiyns: body.receivedCashTiyns }
-          : {}),
-      })
-      .then((r) => r.data);
-  },
-  /** Checks the OFD has not accepted yet. */
+  }) =>
+    api
+      .post<{ payment?: { fiscalReceiptNo?: string; fiscalStatus?: string; fiscalError?: string } }>(
+        '/payments',
+        body,
+      )
+      .then((r) => r.data),
+  refundable: (orderId: string) =>
+    api.get<Refundable>(`/payments/orders/${orderId}/refundable`).then((r) => r.data),
+  refund: (
+    orderId: string,
+    body: {
+      items?: Array<{ itemId: string; quantity: number }>;
+      reason: string;
+      method?: Tender;
+    },
+  ) => api.post(`/payments/orders/${orderId}/refund`, body).then((r) => r.data),
+  receipts: (orderId: string) =>
+    api.get<Receipt[]>(`/payments/orders/${orderId}/receipts`).then((r) => r.data),
+  printReceipt: (id: string) =>
+    api.post(`/payments/fiscal/${id}/print`).then((r) => r.data),
+  /** Documents the OFD has not accepted yet. */
   unsentFiscal: () =>
     api
       .get<UnsentReceipt[]>('/payments/fiscal/unsent', { params: withRestaurant() })
       .then((r) => r.data),
-  retryFiscal: (paymentId: string) =>
-    api.post(`/payments/fiscal/${paymentId}/retry`).then((r) => r.data),
+  retryFiscal: (id: string) =>
+    api
+      .post<UnsentReceipt[]>(`/payments/fiscal/${id}/retry`, {}, { params: withRestaurant() })
+      .then((r) => r.data),
+  retryAllFiscal: () =>
+    api
+      .post<UnsentReceipt[]>('/payments/fiscal/retry', {}, { params: withRestaurant() })
+      .then((r) => r.data),
   xReport: () =>
     api
       .post<{ ok: boolean; skipped?: boolean; error?: string; reportNumber?: string }>(
@@ -246,59 +249,59 @@ export const paymentsApi = {
 };
 
 export const shiftsApi = {
-  current: () => api.get<Shift | null>('/shifts/current').then((r) => r.data),
+  current: () =>
+    api.get<Shift | null>('/shifts/current', { params: withRestaurant() }).then((r) => r.data || null),
   list: (limit = 20) =>
-    api.get<Shift[]>('/shifts', { params: { limit } }).then((r) => r.data),
+    api.get<Shift[]>('/shifts', { params: withRestaurant({ limit }) }).then((r) => r.data),
   open: (openingCashTiyns: number) =>
-    api.post<Shift>('/shifts/open', { openingCashTiyns }).then((r) => r.data),
-  /** What currently stands in the way of closing the shift. */
+    api.post<Shift>('/shifts/open', withRestaurant({ openingCashTiyns })).then((r) => r.data),
+  /** What currently stands in the way of closing the shift, and the drawer. */
   closeBlockers: () =>
     api
       .get<ShiftCloseBlockers>('/shifts/close-blockers', { params: withRestaurant() })
       .then((r) => r.data),
-  close: async (closingCashTiyns: number, opts?: { closeNote?: string; forceWithoutZReport?: boolean }) => {
-    const current = await api.get<Shift | null>('/shifts/current').then((r) => r.data);
-    if (!current?._id) throw new Error('No open shift');
-    return api
-      .post<Shift>(`/shifts/${current._id}/close`, {
-        actualCashTiyns: closingCashTiyns,
-        ...(opts?.closeNote ? { closeNote: opts.closeNote } : {}),
-        ...(opts?.forceWithoutZReport ? { forceWithoutZReport: true } : {}),
-      })
-      .then((r) => r.data);
-  },
-  cashIn: async (amountTiyns: number, comment?: string) => {
-    const current = await api.get<Shift | null>('/shifts/current').then((r) => r.data);
-    if (!current?._id) throw new Error('No open shift');
-    return api
-      .post(`/shifts/${current._id}/cash`, {
-        type: 'CASH_IN',
-        amountTiyns,
-        reason: comment,
-      })
-      .then((r) => r.data);
-  },
-  cashOut: async (amountTiyns: number, comment?: string) => {
-    const current = await api.get<Shift | null>('/shifts/current').then((r) => r.data);
-    if (!current?._id) throw new Error('No open shift');
-    return api
-      .post(`/shifts/${current._id}/cash`, {
-        type: 'CASH_OUT',
-        amountTiyns,
-        reason: comment,
-      })
-      .then((r) => r.data);
-  },
+  close: (
+    shiftId: string,
+    body: {
+      actualCashTiyns: number;
+      closeNote?: string;
+      forceWithoutZReport?: boolean;
+      confirmOpenOrders?: boolean;
+    },
+  ) => api.post<Shift>(`/shifts/${shiftId}/close`, body).then((r) => r.data),
+  cash: (
+    shiftId: string,
+    body: {
+      type: 'CASH_IN' | 'CASH_OUT';
+      amountTiyns: number;
+      reason?: string;
+      clientRequestId: string;
+    },
+  ) => api.post(`/shifts/${shiftId}/cash`, body).then((r) => r.data),
+};
+
+export const authApi = {
+  /** Other devices are signed out; this one gets a fresh session back. */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api
+      .post<LoginResponse>('/auth/change-password', { currentPassword, newPassword })
+      .then((r) => r.data),
 };
 
 export const usersApi = {
-  list: () => api.get<Employee[]>('/users').then((r) => r.data),
+  list: () =>
+    api.get<Employee[]>('/users', { params: withRestaurant() }).then((r) => r.data),
   create: (body: Record<string, unknown>) =>
-    api.post<Employee>('/users', body).then((r) => r.data),
+    api.post<Employee>('/users', withRestaurant(body)).then((r) => r.data),
   update: (id: string, body: Record<string, unknown>) =>
     api.patch<Employee>(`/users/${id}`, body).then((r) => r.data),
-  setPin: (id: string, pin: string) =>
-    api.post(`/users/${id}/pin`, { pin }).then((r) => r.data),
+  /** Without a PIN the server makes up a free one and shows it once. */
+  setPin: (id: string, pin?: string) =>
+    api.post<GeneratedSecret>(`/users/${id}/pin`, pin ? { pin } : {}).then((r) => r.data),
+  setPassword: (id: string, password?: string) =>
+    api
+      .post<GeneratedSecret>(`/users/${id}/password`, password ? { password } : {})
+      .then((r) => r.data),
   archive: (id: string) => api.delete(`/users/${id}`).then((r) => r.data),
 };
 
@@ -316,14 +319,29 @@ export const restaurantsApi = {
   get: (id: string) => api.get<Restaurant>(`/restaurants/${id}`).then((r) => r.data),
   update: (
     id: string,
-    body: Partial<Pick<Restaurant, 'name' | 'address' | 'timezone' | 'serviceChargePercent' | 'fiscal'>>,
+    body: Partial<
+      Pick<Restaurant, 'name' | 'address' | 'timezone' | 'serviceChargePercent' | 'fiscal'>
+    > & { policy?: Partial<HousePolicy> },
   ) => api.patch<Restaurant>(`/restaurants/${id}`, body).then((r) => r.data),
 };
 
 export const printersApi = {
-  list: () => api.get<Printer[]>('/printers').then((r) => r.data),
+  list: () =>
+    api.get<Printer[]>('/printers', { params: withRestaurant() }).then((r) => r.data),
+  /** Whether slips come out right now; anyone who sends them may ask. */
+  status: () =>
+    api.get<PrinterStatus>('/printers/status', { params: withRestaurant() }).then((r) => r.data),
+  agents: () =>
+    api.get<PrinterAgent[]>('/printers/agents', { params: withRestaurant() }).then((r) => r.data),
+  createAgent: (deviceName: string) =>
+    api
+      .post<PrinterAgent>('/printers/agents', withRestaurant({ deviceName }))
+      .then((r) => r.data),
+  removeAgent: (id: string) => api.delete(`/printers/agents/${id}`),
   create: (body: Partial<Printer>) =>
-    api.post<Printer>('/printers', body).then((r) => r.data),
+    api
+      .post<Printer>('/printers', withRestaurant(body as Record<string, unknown>))
+      .then((r) => r.data),
   update: (id: string, body: Partial<Printer>) =>
     api.patch<Printer>(`/printers/${id}`, body).then((r) => r.data),
   remove: (id: string) => api.delete(`/printers/${id}`),
@@ -341,6 +359,8 @@ export const discountsApi = {
     api
       .post(`/discounts/orders/${orderId}/apply`, { discountId })
       .then((r) => r.data),
+  removeFromOrder: (orderId: string) =>
+    api.delete(`/discounts/orders/${orderId}`).then((r) => r.data),
 };
 
 /**
@@ -365,23 +385,29 @@ function scopeParams(scope?: ReportScopeParams | string) {
   });
 }
 
-type ApiTableResponse<TRow> = {
+type ApiTable<TRow> = {
   rows: TRow[];
   total: Record<string, number>;
   scope?: ReportTableResult['scope'];
   summary?: ReportTableResult['summary'];
 };
 
+/** Totals come from the server: an average, for one, is not a sum of averages. */
 function toTable<TRow>(
-  data: ApiTableResponse<TRow>,
-  map: (row: TRow) => ReportRow,
+  data: ApiTable<TRow>,
+  count: string,
+  amount: string,
+  map: (row: TRow, index: number) => ReportRow,
 ): ReportTableResult {
-  const rows = (data.rows || []).map(map);
+  const { total } = data;
   return {
-    rows,
+    rows: data.rows.map(map),
     total: {
-      count: rows.reduce((s, r) => s + (r.count || 0), 0),
-      amountTiyns: rows.reduce((s, r) => s + (r.amountTiyns || 0), 0),
+      count: total[count] ?? 0,
+      amountTiyns: total[amount] ?? 0,
+      refundsTiyns: total.refundsTiyns ?? 0,
+      netTiyns: total.netTiyns ?? total[amount] ?? 0,
+      averageCheckTiyns: total.averageCheckTiyns,
     },
     scope: data.scope,
     summary: data.summary,
@@ -389,28 +415,36 @@ function toTable<TRow>(
 }
 
 export const reportsApi = {
-  dashboard: (scope?: ReportScopeParams | string) =>
+  dashboard: (scope?: ReportScopeParams | string, limit?: number) =>
     api
-      .get<DashboardStats>('/reports/dashboard/today', { params: scopeParams(scope) })
+      .get<DashboardStats>('/reports/dashboard/today', {
+        params: { ...scopeParams(scope), ...(limit ? { limit } : {}) },
+      })
       .then((r) => r.data),
 
   waiters: (scope?: ReportScopeParams | string) =>
     api
       .get<
-        ApiTableResponse<{
+        ApiTable<{
+          waiterId?: string;
           _id: string;
           orders: number;
           guests: number;
           revenueTiyns: number;
-          discountTiyns: number;
+          refundsTiyns: number;
+          netTiyns: number;
           averageCheckTiyns: number;
+          discountTiyns: number;
         }>
       >('/reports/by-waiters', { params: scopeParams(scope) })
       .then((r) =>
-        toTable(r.data, (row) => ({
-          label: String(row._id || '—'),
+        toTable(r.data, 'orders', 'revenueTiyns', (row, index) => ({
+          key: row.waiterId ?? `${row._id}-${index}`,
+          label: row._id || '—',
           count: row.orders,
           amountTiyns: row.revenueTiyns,
+          refundsTiyns: row.refundsTiyns,
+          netTiyns: row.netTiyns,
           extra: {
             guests: row.guests,
             averageCheckTiyns: row.averageCheckTiyns,
@@ -422,26 +456,32 @@ export const reportsApi = {
   products: (scope?: ReportScopeParams | string) =>
     api
       .get<
-        ApiTableResponse<{
-          _id: { name?: string };
+        ApiTable<{
+          _id: { productId?: string; name?: string };
+          name?: string;
           qty: number;
+          refundedQty: number;
           grossTiyns: number;
           discountTiyns: number;
           serviceTiyns: number;
+          refundsTiyns: number;
           netTiyns: number;
         }>
       >('/reports/by-products', { params: scopeParams(scope) })
       .then((r) =>
-        toTable(r.data, (row) => ({
-          label: row._id?.name || '—',
+        toTable(r.data, 'qty', 'grossTiyns', (row, index) => ({
+          key: `${row._id?.productId ?? ''}-${index}`,
+          label: row._id?.name || row.name || '—',
           count: row.qty,
-          // Net of the allocated discount and service charge, so the column
-          // adds up to the same revenue the dashboard shows.
-          amountTiyns: row.netTiyns,
+          amountTiyns: row.grossTiyns,
+          refundsTiyns: row.refundsTiyns,
+          // Net of the allocated discount, service charge and refunds, so the
+          // column adds up to the same revenue the dashboard shows.
+          netTiyns: row.netTiyns,
           extra: {
-            grossTiyns: row.grossTiyns,
             discountTiyns: row.discountTiyns,
             serviceTiyns: row.serviceTiyns,
+            refundedQty: row.refundedQty,
           },
         })),
       ),
@@ -449,18 +489,23 @@ export const reportsApi = {
   payments: (scope?: ReportScopeParams | string) =>
     api
       .get<
-        ApiTableResponse<{
+        ApiTable<{
           _id: string;
           count: number;
           amountTiyns: number;
           prepaidTiyns: number;
+          refundsTiyns: number;
+          netTiyns: number;
         }>
       >('/reports/by-payment-methods', { params: scopeParams(scope) })
       .then((r) =>
-        toTable(r.data, (row) => ({
-          label: String(row._id || '—'),
+        toTable(r.data, 'count', 'amountTiyns', (row) => ({
+          key: row._id,
+          label: row._id || '—',
           count: row.count,
           amountTiyns: row.amountTiyns,
+          refundsTiyns: row.refundsTiyns,
+          netTiyns: row.netTiyns,
           extra: { prepaidTiyns: row.prepaidTiyns },
         })),
       ),
@@ -488,6 +533,8 @@ export const printJobsApi = {
 };
 
 export const auditApi = {
-  list: (params?: { limit?: number }) =>
-    api.get<AuditLogEntry[]>('/audit', { params }).then((r) => r.data),
+  list: (params: { limit: number; skip?: number; userId?: string; actions?: string }) =>
+    api
+      .get<AuditLogEntry[]>('/audit', { params: withRestaurant(params) })
+      .then((r) => r.data),
 };

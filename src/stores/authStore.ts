@@ -5,6 +5,8 @@ import type { AuthTokens, AuthUser, LoginResponse } from '../types';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
+const STORAGE_KEY = 'tyan-shan-auth';
+
 interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
@@ -13,6 +15,8 @@ interface AuthState {
   login: (email: string, password: string) => Promise<AuthUser>;
   loginPin: (pin: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  /** Forget the session on this device without telling the server. */
+  endSession: () => void;
   setTokens: (tokens: AuthTokens) => void;
   setSession: (data: LoginResponse) => void;
 }
@@ -85,19 +89,22 @@ export const useAuthStore = create<AuthState>()(
             );
           }
         } catch {
-          // ignore logout network errors
+          // The session ends on this device even with no connection.
         } finally {
-          set({
-            user: null,
-            accessToken: null,
-            refreshToken: null,
-            restaurantId: null,
-          });
+          get().endSession();
         }
       },
+
+      endSession: () =>
+        set({
+          user: null,
+          accessToken: null,
+          refreshToken: null,
+          restaurantId: null,
+        }),
     }),
     {
-      name: 'tyan-shan-auth',
+      name: STORAGE_KEY,
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,
@@ -107,3 +114,10 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+// Signing in, out or refreshing in one tab applies to the others at once.
+window.addEventListener('storage', (event) => {
+  if (event.key === STORAGE_KEY || event.key === null) {
+    void useAuthStore.persist.rehydrate();
+  }
+});

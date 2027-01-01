@@ -4,7 +4,7 @@ import { Notifications } from '@mantine/notifications';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import { AdminLayout } from './AdminLayout';
-import { mantineTheme } from '../theme/mantine';
+import { mantineTheme, mantineVariables } from '../theme/mantine';
 
 /**
  * Mantine lives here rather than at the app root because only the admin screens
@@ -13,7 +13,11 @@ import { mantineTheme } from '../theme/mantine';
  */
 export default function AdminShell() {
   return (
-    <MantineProvider theme={mantineTheme} defaultColorScheme="light">
+    <MantineProvider
+      theme={mantineTheme}
+      cssVariablesResolver={mantineVariables}
+      defaultColorScheme="light"
+    >
       <ModalsProvider>
         <Notifications position="top-right" zIndex={4000} />
         <AdminLayout />

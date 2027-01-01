@@ -28,7 +28,9 @@ export type ProductionCenter =
   | 'GRILL'
   | 'DESSERT'
   | 'OTHER';
-export type PaymentMethod = 'CASH' | 'CARD' | 'SPLIT';
+/** Ways money changes hands; SPLIT is a mix of them. */
+export type Tender = 'CASH' | 'CARD' | 'QR';
+export type PaymentMethod = Tender | 'SPLIT';
 export type ShiftStatus = 'OPEN' | 'CLOSED';
 export type DiscountType = 'PERCENT' | 'FIXED';
 export type ProductAvailability = 'AVAILABLE' | 'STOPPED' | 'HIDDEN';
@@ -122,8 +124,8 @@ export interface Employee {
   status: UserStatus;
   restaurantId?: string | null;
   hasPin?: boolean;
-  /** Visible to owner/admin only. */
-  pinCode?: string | null;
+  /** Whether the person signed in may change this one. */
+  canManage?: boolean;
 }
 
 export interface Product {
@@ -140,6 +142,8 @@ export interface Product {
   modifierGroups?: ModifierGroup[];
   trackStock?: boolean;
   stockQty?: number;
+  /** Why it is on the stop list: by hand, or because the stock ran out. */
+  stoppedBy?: 'MANUAL' | 'AUTO' | null;
 }
 
 export interface OrderItemModifier {
@@ -161,9 +165,8 @@ export interface OrderItem {
   modifiers?: OrderItemModifier[];
   /** Line total in tiyns (API field). */
   lineTotalTiyns?: number;
-  /** Legacy alias — prefer lineTotalTiyns. */
-  totalTiyns?: number;
   note?: string;
+  refundedQuantity?: number;
 }
 
 export interface Order {
@@ -182,13 +185,21 @@ export interface Order {
   serviceChargeTiyns?: number;
   totalTiyns: number;
   prepaidTiyns?: number;
-  prepaidMethod?: 'CASH' | 'CARD' | null;
+  prepaidMethod?: Tender | null;
   prepaidNote?: string;
   createdAt?: string;
   updatedAt?: string;
   paidAt?: string | null;
   precheckPrintedAt?: string | null;
+  /** What the guest saw on the last printed pre-check. */
+  precheckTotalTiyns?: number | null;
+  refundedTiyns?: number;
+  /** Joined to another table's bill. */
+  mergedIntoOrderId?: string | null;
 }
+
+/** An order as the lists show it: no dishes. */
+export type OrderSummary = Omit<Order, 'items'>;
 
 export interface DashboardOrderSummary {
   _id: string;
@@ -198,6 +209,7 @@ export interface DashboardOrderSummary {
   serviceChargeTiyns?: number;
   totalTiyns: number;
   prepaidTiyns?: number;
+  refundedTiyns?: number;
   guests?: number;
   tableId: string;
   tableName?: string;
@@ -231,6 +243,9 @@ export interface RevenueSummary {
   discountTiyns: number;
   serviceChargeTiyns: number;
   revenueTiyns: number;
+  /** Given back within the scope, whenever the sale was. */
+  refundsTiyns: number;
+  netRevenueTiyns: number;
   averageCheckTiyns: number;
   prepaidTiyns: number;
   paymentsTiyns: number;
@@ -240,15 +255,25 @@ export interface RevenueSummary {
 
 /** One row of a tabular report, already flattened for display. */
 export interface ReportRow {
+  /** Unique within the report; two dishes may share a name. */
+  key: string;
   label: string;
   count?: number;
   amountTiyns: number;
-  extra?: Record<string, number | string | undefined>;
+  refundsTiyns?: number;
+  netTiyns?: number;
+  extra?: Record<string, number | undefined>;
 }
 
 export interface ReportTableResult {
   rows: ReportRow[];
-  total: { count: number; amountTiyns: number };
+  total: {
+    count: number;
+    amountTiyns: number;
+    refundsTiyns: number;
+    netTiyns: number;
+    averageCheckTiyns?: number;
+  };
   scope?: ReportScope;
   summary?: RevenueSummary;
 }
@@ -290,28 +315,97 @@ export interface CancellationsReport {
   }>;
 }
 
-/** A check the OFD has not accepted; these block closing the shift. */
+export type FiscalStatus = 'NONE' | 'MOCK' | 'PENDING' | 'SENT' | 'ERROR';
+
+/** A document the OFD has not accepted yet. */
 export interface UnsentReceipt {
-  paymentId: string;
-  orderId: string;
+  type: 'payment' | 'refund' | 'cash' | 'shift';
+  id: string;
+  orderId: string | null;
   amountTiyns: number;
-  method?: PaymentMethod;
-  attempts?: number;
+  /** PENDING goes out by itself; ERROR was rejected and needs a person. */
+  status: FiscalStatus;
   error?: string | null;
-  createdAt?: string;
+  attempts: number;
+  createdAt: string;
+}
+
+export interface OpenBill {
+  orderId: string;
+  tableId: string;
+  tableName: string;
+  totalTiyns: number;
+  precheckPrintedAt?: string | null;
+}
+
+/** The drawer as the books see it right now. */
+export interface DrawerState {
+  openingTiyns: number;
+  salesCashTiyns: number;
+  refundsCashTiyns: number;
+  cashInTiyns: number;
+  cashOutTiyns: number;
+  expectedTiyns: number;
 }
 
 export interface ShiftCloseBlockers {
   shiftId: string | null;
   canClose: boolean;
-  pendingOrders: Array<{
-    orderId: string;
-    tableId: string;
-    tableName: string;
-    totalTiyns: number;
-    precheckPrintedAt?: string | null;
-  }>;
+  /** The bill is printed, the payment is not recorded: these do block. */
+  pendingOrders: OpenBill[];
+  /** Guests still eating: closing asks first. */
+  openOrders: OpenBill[];
   unsentReceipts: UnsentReceipt[];
+  drawer?: DrawerState;
+}
+
+export interface Refund {
+  _id: string;
+  amountTiyns: number;
+  method: PaymentMethod;
+  reason?: string;
+  createdAt?: string;
+}
+
+/** One receipt of a bill; it can be printed again. */
+export interface Receipt {
+  id: string;
+  type: 'payment' | 'refund';
+  amountTiyns: number;
+  status: FiscalStatus;
+  number: string | null;
+  createdAt: string;
+}
+
+/** What can still be given back on a paid bill. */
+export interface Refundable {
+  orderId: string;
+  totalTiyns: number;
+  refundedTiyns: number;
+  methods: Array<{ method: Tender; amountTiyns: number }>;
+  items: Array<{
+    itemId: string;
+    name: string;
+    quantity: number;
+    refundedQuantity: number;
+    paidTiyns: number;
+  }>;
+  refunds: Refund[];
+}
+
+export interface PrinterStatus {
+  /** The computer next to the printer is connected. */
+  online: boolean;
+  pending: number;
+  failed: number;
+}
+
+export interface PrinterAgent {
+  _id: string;
+  deviceName: string;
+  lastSeenAt?: string | null;
+  /** Shown once, right after the key is made. */
+  token?: string;
 }
 
 export interface PrintJob {
@@ -327,17 +421,21 @@ export interface PrintJob {
 }
 
 export interface KitchenOrderItem {
+  _id: string;
   name: string;
   quantity: number;
-  modifiers?: Array<string | { name?: string }>;
+  modifiers?: OrderItemModifier[];
   note?: string;
+  cancelled?: boolean;
 }
 
 export interface KitchenOrder {
   _id: string;
   orderId: string;
-  orderNumber?: number | string;
+  orderNumber?: string;
+  orderNote?: string;
   tableName?: string;
+  waiterName?: string;
   status: KitchenStatus;
   productionCenter: ProductionCenter;
   items: KitchenOrderItem[];
@@ -346,7 +444,7 @@ export interface KitchenOrder {
 }
 
 export interface PaymentSplit {
-  method: 'CASH' | 'CARD';
+  method: Tender;
   amountTiyns: number;
 }
 
@@ -367,14 +465,19 @@ export interface Shift {
   fiscalShiftNumber?: string | null;
   fiscalClosedAt?: string | null;
   fiscalError?: string | null;
+  fiscalStatus?: FiscalStatus;
+  openOrdersAtClose?: number;
 }
 
 export interface ShiftReport {
   shift: Shift;
   summary: RevenueSummary;
+  drawer: DrawerState;
   byMethod: Record<string, { count: number; amountTiyns: number }>;
+  refundsByMethod: Record<string, { count: number; amountTiyns: number }>;
   paymentsCount: number;
   paymentsTotalTiyns: number;
+  refundsTotalTiyns: number;
   prepaidTotalTiyns: number;
   changeTotalTiyns: number;
   ordersCount: number;
@@ -392,6 +495,9 @@ export interface Role {
   _id: string;
   name: string;
   permissions: string[];
+  isSystem?: boolean;
+  /** Whether the person signed in may hand this role out. */
+  assignable?: boolean;
 }
 
 export interface FiscalConfig {
@@ -406,7 +512,7 @@ export interface FiscalConfig {
   hasApiKey?: boolean;
   vatEnabled?: boolean;
   taxPercent?: number;
-  taxType?: number;
+  prepaymentReceipt?: 'SEPARATE' | 'WITH_FINAL';
   checkPath?: string;
   zReportPath?: string;
   xReportPath?: string;
@@ -417,6 +523,14 @@ export interface FiscalConfig {
   ofdName?: string;
 }
 
+/** The owner's rules for the floor and the till. */
+export interface HousePolicy {
+  /** Lowest role that may shrink a bill after the pre-check is printed. */
+  billEditMinRole: AppRole;
+  discountLimits: { SENIOR_WAITER: number; CASHIER: number; MANAGER: number };
+  roundToTenge: boolean;
+}
+
 export interface Restaurant {
   _id: string;
   name: string;
@@ -425,6 +539,7 @@ export interface Restaurant {
   serviceChargePercent?: number;
   isActive?: boolean;
   fiscal?: FiscalConfig;
+  policy?: HousePolicy;
 }
 
 export interface Ingredient {
@@ -461,7 +576,6 @@ export interface Discount {
   type: DiscountType;
   value: number;
   isActive?: boolean;
-  maxPercent?: number;
   maxPercentAllowed?: number;
 }
 
@@ -473,6 +587,8 @@ export interface DashboardStats {
   ordersOpen?: number;
   ordersPaid?: number;
   openTotalTiyns?: number;
+  /** Deposits of cancelled orders that never went back to the guest. */
+  unreturnedDepositsTiyns?: number;
   summary?: RevenueSummary;
   scope?: ReportScope;
   paidOrders?: DashboardOrderSummary[];
@@ -482,15 +598,17 @@ export interface DashboardStats {
 export interface AuditLogEntry {
   _id: string;
   action: string;
-  entity?: string;
+  entityType?: string;
   entityId?: string;
-  userName?: string;
+  entityName?: string | null;
+  userId?: string | null;
+  userName?: string | null;
   createdAt: string;
   meta?: Record<string, unknown>;
 }
 
-export interface ReportRow {
-  label: string;
-  count?: number;
-  amountTiyns: number;
+/** Given out once, when a PIN or a password is made up by the server. */
+export interface GeneratedSecret {
+  generatedPin?: string;
+  generatedPassword?: string;
 }

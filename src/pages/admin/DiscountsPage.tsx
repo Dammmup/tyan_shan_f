@@ -1,221 +1,178 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ActionIcon,
   Badge,
   Button,
+  Card,
   Group,
+  Loader,
   Modal,
   NumberInput,
-  Paper,
-  Select,
+  SegmentedControl,
   Stack,
   Switch,
-  Table,
   Text,
   TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { modals } from '@mantine/modals';
-import { notifications } from '@mantine/notifications';
-import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { discountsApi } from '../../api/endpoints';
 import { AdminPageFrame } from '../../components/AdminPageFrame';
-import { formatMoney, tengeToTiyns, tiynsToTenge } from '../../utils/money';
 import type { Discount, DiscountType } from '../../types';
+import { showDone, showError } from '../../utils/adminNotice';
+import { formatMoney, tengeToTiyns, tiynsToTenge } from '../../utils/money';
 
-type FormValues = {
+type Fields = {
   name: string;
   type: DiscountType;
-  value: number;
-  maxPercentAllowed: number;
+  value: number | string;
+  maxPercentAllowed: number | string;
   isActive: boolean;
+};
+
+const EMPTY: Fields = {
+  name: '',
+  type: 'PERCENT',
+  value: 10,
+  maxPercentAllowed: 30,
+  isActive: true,
 };
 
 export function DiscountsPage() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [opened, setOpened] = useState(false);
-  const [editing, setEditing] = useState<Discount | null>(null);
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<Discount | 'new' | null>(null);
+  const discounts = useQuery({ queryKey: ['discounts'], queryFn: discountsApi.list });
 
-  const { data, isLoading } = useQuery({ queryKey: ['discounts'], queryFn: discountsApi.list });
-
-  const form = useForm<FormValues>({
-    initialValues: {
-      name: '',
-      type: 'PERCENT',
-      value: 10,
-      maxPercentAllowed: 30,
-      isActive: true,
-    },
+  const form = useForm<Fields>({
+    initialValues: EMPTY,
     validate: {
       name: (v) => (v.trim() ? null : t('auth.required')),
-      value: (v) => (v >= 0 ? null : t('auth.required')),
+      value: (v, all) => {
+        if (!(Number(v) > 0)) return t('auth.required');
+        return all.type === 'PERCENT' && Number(v) > 100 ? t('settings.percentWrong') : null;
+      },
     },
   });
+  const fixed = form.values.type === 'FIXED';
 
-  const saveMutation = useMutation({
-    mutationFn: async (values: FormValues) => {
-      const payload = {
-        name: values.name,
+  const openForm = (discount: Discount | 'new') => {
+    form.setValues(
+      discount === 'new'
+        ? EMPTY
+        : {
+            name: discount.name,
+            type: discount.type,
+            value: discount.type === 'FIXED' ? tiynsToTenge(discount.value) : discount.value,
+            maxPercentAllowed: discount.maxPercentAllowed ?? 100,
+            isActive: discount.isActive !== false,
+          },
+    );
+    form.clearErrors();
+    setEditing(discount);
+  };
+
+  const save = useMutation({
+    mutationFn: (values: Fields) => {
+      const isFixed = values.type === 'FIXED';
+      const body = {
+        name: values.name.trim(),
         type: values.type,
-        value:
-          values.type === 'FIXED' ? tengeToTiyns(values.value) : Math.trunc(values.value),
-        maxPercentAllowed: Math.trunc(values.maxPercentAllowed),
+        value: isFixed ? tengeToTiyns(Number(values.value)) : Math.trunc(Number(values.value)),
+        // A share of the bill is its own limit; only a sum needs one.
+        maxPercentAllowed: isFixed ? Math.trunc(Number(values.maxPercentAllowed) || 0) : 100,
         isActive: values.isActive,
       };
-      if (editing) return discountsApi.update(editing._id, payload);
-      return discountsApi.create(payload);
+      return editing && editing !== 'new'
+        ? discountsApi.update(editing._id, body)
+        : discountsApi.create(body);
     },
-    onSuccess: async () => {
-      notifications.show({ color: 'teal', message: t('app.success') });
-      setOpened(false);
+    onSuccess: () => {
+      showDone();
       setEditing(null);
-      form.reset();
-      await qc.invalidateQueries({ queryKey: ['discounts'] });
     },
-    onError: () => notifications.show({ color: 'red', message: t('app.error') }),
+    onError: showError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['discounts'] }),
   });
-
-  const remove = (d: Discount) => {
-    modals.openConfirmModal({
-      title: t('admin.discounts'),
-      children: <Text size="sm">{d.name}</Text>,
-      labels: { confirm: t('app.delete'), cancel: t('app.cancel') },
-      confirmProps: { color: 'red' },
-      onConfirm: async () => {
-        try {
-          await discountsApi.remove(d._id);
-          notifications.show({ color: 'teal', message: t('app.success') });
-          await qc.invalidateQueries({ queryKey: ['discounts'] });
-        } catch {
-          notifications.show({ color: 'red', message: t('app.error') });
-        }
-      },
-    });
-  };
-
-  const openCreate = () => {
-    setEditing(null);
-    form.setValues({
-      name: '',
-      type: 'PERCENT',
-      value: 10,
-      maxPercentAllowed: 30,
-      isActive: true,
-    });
-    setOpened(true);
-  };
-
-  const openEdit = (d: Discount) => {
-    setEditing(d);
-    form.setValues({
-      name: d.name,
-      type: d.type,
-      value: d.type === 'FIXED' ? tiynsToTenge(d.value) : d.value,
-      maxPercentAllowed: d.maxPercentAllowed ?? d.maxPercent ?? 100,
-      isActive: d.isActive !== false,
-    });
-    setOpened(true);
-  };
 
   return (
     <AdminPageFrame
       title={t('admin.discounts')}
+      hint={t('discounts.hint')}
       actions={
-        <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => openForm('new')}>
           {t('app.create')}
         </Button>
       }
     >
-      <Paper p="md" withBorder shadow="xs" radius="md" bg="rgba(250,247,241,0.9)">
-        <Table.ScrollContainer minWidth={680}>
-          <Table highlightOnHover verticalSpacing="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Type</Table.Th>
-                <Table.Th>Value</Table.Th>
-                <Table.Th>Active</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {(data || []).map((d) => (
-                <Table.Tr key={d._id} opacity={d.isActive === false ? 0.55 : 1}>
-                  <Table.Td fw={600}>{d.name}</Table.Td>
-                  <Table.Td>
-                    <Badge variant="light">{d.type}</Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    {d.type === 'PERCENT' ? `${d.value}%` : formatMoney(d.value)}
-                  </Table.Td>
-                  <Table.Td>
-                    <Badge color={d.isActive === false ? 'gray' : 'teal'} variant="light">
-                      {d.isActive === false ? 'OFF' : 'ON'}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    <Group gap={4} justify="flex-end">
-                      <ActionIcon variant="subtle" color="teal" onClick={() => openEdit(d)}>
-                        <IconEdit size={16} />
-                      </ActionIcon>
-                      <ActionIcon
-                        variant="subtle"
-                        color="red"
-                        onClick={() => remove(d)}
-                        disabled={d.isActive === false}
-                      >
-                        <IconTrash size={16} />
-                      </ActionIcon>
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-              {!isLoading && !(data || []).length ? (
-                <Table.Tr>
-                  <Table.Td colSpan={5}>
-                    <Text c="dimmed" ta="center">
-                      {t('app.empty')}
-                    </Text>
-                  </Table.Td>
-                </Table.Tr>
-              ) : null}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Paper>
+      {discounts.isLoading && <Loader color="teal" />}
+      {discounts.data?.length === 0 && <Text c="#55625b">{t('app.empty')}</Text>}
+      {(discounts.data ?? []).map((discount) => (
+        <Card key={discount._id} withBorder radius="md" bg="#faf7f1" padding="md">
+          <Group justify="space-between" wrap="nowrap">
+            <div style={{ minWidth: 0 }}>
+              <Text fw={700}>{discount.name}</Text>
+              <Text>
+                {discount.type === 'PERCENT'
+                  ? `${discount.value} %`
+                  : `${formatMoney(discount.value)} · ${t('discounts.upTo', {
+                      percent: discount.maxPercentAllowed ?? 100,
+                    })}`}
+              </Text>
+            </div>
+            <Group gap="sm" wrap="nowrap">
+              {discount.isActive === false && (
+                <Badge color="gray" variant="light">
+                  {t('app.off')}
+                </Badge>
+              )}
+              <Button variant="light" onClick={() => openForm(discount)}>
+                {t('app.edit')}
+              </Button>
+            </Group>
+          </Group>
+        </Card>
+      ))}
 
-      <Modal opened={opened} onClose={() => setOpened(false)} title={t('admin.discounts')}>
-        <form onSubmit={form.onSubmit((v) => saveMutation.mutate(v))}>
+      <Modal
+        opened={editing !== null}
+        onClose={() => setEditing(null)}
+        title={t(editing === 'new' ? 'app.create' : 'app.edit')}
+      >
+        <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
           <Stack>
-            <TextInput label="Name" {...form.getInputProps('name')} />
-            <Select
-              label="Type"
+            <TextInput label={t('app.title')} {...form.getInputProps('name')} />
+            <SegmentedControl
+              fullWidth
               data={[
-                { value: 'PERCENT', label: 'PERCENT' },
-                { value: 'FIXED', label: 'FIXED ₸' },
+                { value: 'PERCENT', label: t('discounts.percent') },
+                { value: 'FIXED', label: t('discounts.sum') },
               ]}
               {...form.getInputProps('type')}
             />
             <NumberInput
-              label={form.values.type === 'FIXED' ? 'Amount ₸' : 'Percent %'}
+              label={t(fixed ? 'discounts.sum' : 'discounts.percent')}
               min={0}
+              allowDecimal={false}
+              suffix={fixed ? ' ₸' : ' %'}
               {...form.getInputProps('value')}
             />
-            <NumberInput
-              label="Max % allowed"
-              min={0}
-              max={100}
-              {...form.getInputProps('maxPercentAllowed')}
-            />
+            {fixed && (
+              <NumberInput
+                label={t('discounts.maxPercent')}
+                min={1}
+                max={100}
+                allowDecimal={false}
+                suffix=" %"
+                {...form.getInputProps('maxPercentAllowed')}
+              />
+            )}
             <Switch
-              label="Active"
-              checked={form.values.isActive}
-              onChange={(e) => form.setFieldValue('isActive', e.currentTarget.checked)}
+              label={t('discounts.active')}
+              {...form.getInputProps('isActive', { type: 'checkbox' })}
             />
-            <Button type="submit" loading={saveMutation.isPending}>
+            <Button type="submit" loading={save.isPending}>
               {t('app.save')}
             </Button>
           </Stack>

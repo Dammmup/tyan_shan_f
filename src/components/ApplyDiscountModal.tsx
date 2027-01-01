@@ -1,93 +1,97 @@
-import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Modal, Select, Typography, message } from 'antd';
+import { Button, Empty, Flex, Modal, Spin, Typography, message } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { discountsApi } from '../api/endpoints';
-import { formatMoney, tiynsToTenge } from '../utils/money';
+import { useHousePolicy } from '../hooks/useRestaurant';
+import { useAuthStore } from '../stores/authStore';
+import type { Discount, OrderSummary } from '../types';
+import { apiMessage } from '../utils/apiError';
+import { formatMoney } from '../utils/money';
+import { discountLimit } from '../utils/roles';
 
 const { Text } = Typography;
 
-type Props = {
+interface Props {
   open: boolean;
-  orderId: string;
+  order: OrderSummary;
   onClose: () => void;
-  onApplied?: () => void;
-};
+}
 
-export function ApplyDiscountModal({ open, orderId, onClose, onApplied }: Props) {
+/** One tap on a discount applies it; a discount over the person's limit is greyed out. */
+export function ApplyDiscountModal({ open, order, onClose }: Props) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [discountId, setDiscountId] = useState<string | undefined>();
-
-  const discountsQuery = useQuery({
+  const queryClient = useQueryClient();
+  const limit = discountLimit(
+    useAuthStore((s) => s.user),
+    useHousePolicy(),
+  );
+  const { data, isLoading } = useQuery({
     queryKey: ['discounts'],
     queryFn: discountsApi.list,
     enabled: open,
   });
+  const discounts = (data ?? []).filter((d) => d.isActive !== false);
 
-  const options = useMemo(
-    () =>
-      (discountsQuery.data || [])
-        .filter((d) => d.isActive !== false)
-        .map((d) => ({
-          value: d._id,
-          label:
-            d.type === 'PERCENT'
-              ? `${d.name} (−${d.value}%)`
-              : `${d.name} (−${formatMoney(d.value)})`,
-        })),
-    [discountsQuery.data],
-  );
-
-  const applyMutation = useMutation({
-    mutationFn: () => discountsApi.apply(orderId, discountId!),
-    onSuccess: async () => {
+  const change = useMutation({
+    mutationFn: (discountId: string | null) =>
+      discountId
+        ? discountsApi.apply(order._id, discountId)
+        : discountsApi.removeFromOrder(order._id),
+    onSuccess: () => {
       message.success(t('app.success'));
-      setDiscountId(undefined);
       onClose();
-      await qc.invalidateQueries({ queryKey: ['order', orderId] });
-      await qc.invalidateQueries({ queryKey: ['orders'] });
-      onApplied?.();
     },
-    onError: () => message.error(t('app.error')),
+    onError: (error) => message.error(apiMessage(error), 6),
+    onSettled: () =>
+      Promise.all(
+        ['order', 'orders'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      ),
   });
+
+  const percentOf = (d: Discount) =>
+    d.type === 'PERCENT' ? d.value : (d.value / Math.max(1, order.subtotalTiyns)) * 100;
 
   return (
     <Modal
       open={open}
-      title={t('waiter.applyDiscount')}
-      onCancel={() => {
-        setDiscountId(undefined);
-        onClose();
-      }}
-      onOk={() => applyMutation.mutate()}
-      okButtonProps={{ disabled: !discountId }}
-      confirmLoading={applyMutation.isPending}
-      destroyOnClose
+      title={`${t('waiter.discount')} · ${order.tableName ?? ''}`}
+      onCancel={onClose}
+      footer={null}
+      destroyOnHidden
     >
-      <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-        {t('waiter.applyDiscountHint')}
-      </Text>
-      <Select
-        style={{ width: '100%' }}
-        size="large"
-        placeholder={t('waiter.selectDiscount')}
-        value={discountId}
-        onChange={setDiscountId}
-        options={options}
-        loading={discountsQuery.isLoading}
-      />
-      {discountId && (
-        <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-          {(() => {
-            const d = discountsQuery.data?.find((x) => x._id === discountId);
-            if (!d) return null;
-            return d.type === 'PERCENT'
-              ? `−${d.value}%`
-              : `−${tiynsToTenge(d.value)} ₸`;
-          })()}
+      <Flex vertical gap={10}>
+        <Text type="secondary">
+          {t('waiter.applyDiscountHint')}
+          {limit < 100 ? ` ${t('waiter.discountLimit', { percent: limit })}` : ''}
         </Text>
-      )}
+        {isLoading && <Spin />}
+        {!isLoading && !discounts.length && <Empty description={t('waiter.noDiscounts')} />}
+        {discounts.map((d) => (
+          <Button
+            key={d._id}
+            size="large"
+            block
+            disabled={percentOf(d) > limit}
+            loading={change.isPending && change.variables === d._id}
+            onClick={() => change.mutate(d._id)}
+            style={{ justifyContent: 'space-between' }}
+          >
+            <span>{d.name}</span>
+            <span>−{d.type === 'PERCENT' ? `${d.value}%` : formatMoney(d.value)}</span>
+          </Button>
+        ))}
+        {(order.discountTiyns || 0) > 0 && (
+          <Button
+            size="large"
+            block
+            danger
+            loading={change.isPending && change.variables === null}
+            onClick={() => change.mutate(null)}
+          >
+            {t('waiter.removeDiscount')} (−{formatMoney(order.discountTiyns || 0)})
+          </Button>
+        )}
+      </Flex>
     </Modal>
   );
 }

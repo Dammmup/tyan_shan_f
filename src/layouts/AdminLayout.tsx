@@ -1,135 +1,72 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { ActionIcon, AppShell, Group, Text, Tooltip } from '@mantine/core';
-import { IconArrowLeft, IconLogout, IconMenu2, IconSettings } from '@tabler/icons-react';
-import { AdminNavDrawer } from '../components/AdminNavDrawer';
+import { useState } from 'react';
+import { ActionIcon, AppShell, Group, Text } from '@mantine/core';
+import { IconArrowLeft, IconMenu2, IconSettings } from '@tabler/icons-react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { AdminNavDrawer } from '../components/AdminNavDrawer';
+import { PrinterNotice } from '../components/PrinterNotice';
+import { useNow } from '../hooks/useNow';
 import { useAuthStore } from '../stores/authStore';
-import { disconnectSocket } from '../websocket/socket';
+import { canOpenPath } from '../utils/access';
+import { formatLongDate } from '../utils/time';
 
-function formatNowRu(d: Date) {
-  return new Intl.DateTimeFormat('ru-RU', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
-}
+const SETTINGS = '/admin/settings';
 
 export function AdminLayout() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
   const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.logout);
+  const now = useNow();
   const [navOpen, setNavOpen] = useState(false);
+  const isHub = pathname === '/admin' || pathname === '/admin/';
 
-  const isHub = location.pathname === '/admin' || location.pathname === '/admin/';
-  const onStaffWorkspace =
-    location.pathname.startsWith('/admin/floor') ||
-    location.pathname.startsWith('/admin/pos') ||
-    location.pathname.startsWith('/admin/kitchen-view');
-
-  const nowLabel = useMemo(() => formatNowRu(new Date()), [location.pathname]);
-
-  const onLogout = async () => {
-    disconnectSocket();
-    await logout();
-    navigate('/login', { replace: true });
-  };
+  const iconButton = { variant: 'subtle', color: 'gray', c: '#f4efe6', size: 44 } as const;
 
   return (
     <AppShell
-      header={{ height: 48 }}
+      header={{ height: 52 }}
       padding={0}
-      style={{ ['--admin-aside-offset']: '0px' } as CSSProperties}
       styles={{
-        root: {
-          height: '100dvh',
-          maxHeight: '100dvh',
-          overflow: 'hidden',
-        },
-        main: {
-          height: 'calc(100dvh - 48px)',
-          maxHeight: 'calc(100dvh - 48px)',
-          background: 'linear-gradient(180deg, #f3eee4 0%, #ebe4d8 100%)',
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          WebkitOverflowScrolling: 'touch',
-          overscrollBehaviorY: 'contain',
-          paddingBottom: onStaffWorkspace
-            ? 'calc(160px + env(safe-area-inset-bottom, 0px))'
-            : 'max(16px, env(safe-area-inset-bottom, 0px))',
-        },
-        header: {
-          background: '#143d34',
-          borderBottom: 'none',
-          zIndex: 200,
-        },
+        main: { background: 'linear-gradient(180deg, #f3eee4 0%, #ebe4d8 100%)' },
+        header: { background: '#143d34', borderBottom: 'none', zIndex: 200 },
       }}
     >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              c="#f4efe6"
-              size="lg"
-              aria-label={t('app.menu')}
-              onClick={() => setNavOpen(true)}
-            >
-              <IconMenu2 size={20} />
+        <Group h="100%" px="xs" justify="space-between" wrap="nowrap">
+          <Group gap={4} wrap="nowrap" style={{ minWidth: 0 }}>
+            <ActionIcon {...iconButton} aria-label={t('app.menu')} onClick={() => setNavOpen(true)}>
+              <IconMenu2 size={22} />
             </ActionIcon>
             {!isHub && (
               <ActionIcon
-                variant="subtle"
-                color="gray"
-                c="#f4efe6"
-                size="lg"
-                aria-label={t('app.back')}
+                {...iconButton}
+                aria-label={t('hub.toHome')}
                 onClick={() => navigate('/admin')}
               >
-                <IconArrowLeft size={20} />
+                <IconArrowLeft size={22} />
               </ActionIcon>
             )}
-            <Text c="#f4efe6" fw={700} style={{ letterSpacing: 0.5 }} truncate>
+            <Text c="#f4efe6" fw={700} truncate>
               {t('app.name')}
             </Text>
           </Group>
-          <Text c="rgba(244,239,230,0.85)" size="sm" visibleFrom="md">
-            {nowLabel}
+          <Text c="#e4ddd0" size="sm" visibleFrom="md">
+            {formatLongDate(new Date(now))}
           </Text>
           <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Text c="rgba(244,239,230,0.9)" size="sm" lineClamp={1} maw={140} visibleFrom="xs">
+            <Text c="#e4ddd0" size="sm" lineClamp={1} maw={160} visibleFrom="xs">
               {user?.name}
             </Text>
-            <Tooltip label={t('admin.settings')}>
+            {canOpenPath(user, SETTINGS) && (
               <ActionIcon
-                variant="subtle"
-                color="gray"
-                c="#f4efe6"
-                size="lg"
+                {...iconButton}
                 aria-label={t('admin.settings')}
-                onClick={() => navigate('/admin/settings')}
+                onClick={() => navigate(SETTINGS)}
               >
-                <IconSettings size={18} />
+                <IconSettings size={20} />
               </ActionIcon>
-            </Tooltip>
-            <Tooltip label={t('app.logout')}>
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                c="#f4efe6"
-                size="lg"
-                aria-label={t('app.logout')}
-                onClick={() => void onLogout()}
-              >
-                <IconLogout size={18} />
-              </ActionIcon>
-            </Tooltip>
+            )}
           </Group>
         </Group>
       </AppShell.Header>
@@ -137,6 +74,7 @@ export function AdminLayout() {
       <AdminNavDrawer opened={navOpen} onClose={() => setNavOpen(false)} />
 
       <AppShell.Main>
+        <PrinterNotice />
         <Outlet />
       </AppShell.Main>
     </AppShell>

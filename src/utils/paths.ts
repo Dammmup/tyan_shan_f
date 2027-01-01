@@ -1,23 +1,25 @@
-import type { AppRole } from '../types';
-import { isAdminRole } from './roles';
+import type { AuthUser } from '../types';
+import { canOpenAdmin } from './access';
 
-/** Floor paths: admin uses /admin/* hub; staff uses top-level routes. */
-export function waiterHome(role?: AppRole | null): string {
-  return isAdminRole(role) ? '/admin/floor' : '/waiter';
+/** Floor pages live inside the back office for managers, on their own for staff. */
+function inside(user: AuthUser | null | undefined, admin: string, staff: string): string {
+  return canOpenAdmin(user) ? admin : staff;
 }
 
-export function waiterOrderPath(orderId: string, role?: AppRole | null): string {
-  return isAdminRole(role)
-    ? `/admin/floor/orders/${orderId}`
-    : `/waiter/orders/${orderId}`;
+export function waiterHome(user?: AuthUser | null): string {
+  return inside(user, '/admin/floor', '/waiter');
 }
 
-export function cashierHome(role?: AppRole | null): string {
-  return isAdminRole(role) ? '/admin/pos' : '/cashier';
+export function orderPath(orderId: string, user?: AuthUser | null): string {
+  return `${waiterHome(user)}/orders/${orderId}`;
 }
 
-export function kitchenHome(role?: AppRole | null): string {
-  return isAdminRole(role) ? '/admin/kitchen-view' : '/kitchen';
+export function cashierHome(user?: AuthUser | null): string {
+  return inside(user, '/admin/pos', '/cashier');
+}
+
+export function kitchenHome(user?: AuthUser | null): string {
+  return inside(user, '/admin/kitchen-view', '/kitchen');
 }
 
 export function isAdminEmbeddedFloor(pathname: string): boolean {
