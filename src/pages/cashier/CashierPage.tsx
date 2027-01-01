@@ -1,665 +1,213 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Alert,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  Divider,
-  Form,
-  Input,
-  InputNumber,
-  List,
-  Modal,
-  Radio,
-  Row,
-  Space,
-  Spin,
-  Tabs,
-  Typography,
-  message,
-} from 'antd';
-import { PercentageOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Alert, Button, Card, Col, Empty, Flex, Row, Spin, Tabs, Typography, message } from 'antd';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams, useLocation } from 'react-router-dom';
-import { ApplyDiscountModal } from '../../components/ApplyDiscountModal';
-import { SetPrepaidModal } from '../../components/SetPrepaidModal';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { ordersApi, paymentsApi, shiftsApi } from '../../api/endpoints';
+import { PaymentForm } from '../../components/PaymentForm';
+import { ShiftBlockers } from '../../components/shift/ShiftBlockers';
+import {
+  CashMoveModal,
+  CloseShiftModal,
+  OpenShiftModal,
+} from '../../components/shift/ShiftModals';
 import { StaffHeader } from '../../components/StaffHeader';
-import { ordersApi, paymentsApi, reportsApi, shiftsApi } from '../../api/endpoints';
-import { apiMessage } from '../../utils/apiError';
-import { ShiftCloseChecklist } from '../../components/ShiftCloseChecklist';
-import { formatMoney, orderDueTiyns, tengeToTiyns, tiynsToTenge } from '../../utils/money';
-import { formatDateTime, formatElapsed } from '../../utils/time';
-import { canApplyDiscount } from '../../utils/roles';
-import { isAdminEmbeddedFloor } from '../../utils/paths';
+import { useNow } from '../../hooks/useNow';
 import { useAuthStore } from '../../stores/authStore';
-import type { Order, PaymentMethod } from '../../types';
+import { apiMessage } from '../../utils/apiError';
+import { isAdminEmbeddedFloor } from '../../utils/paths';
+import { hasPermission } from '../../utils/roles';
+import { OpenOrderCard } from './OpenOrderCard';
+import { OpenOrdersList } from './OpenOrdersList';
+import { PaidOrders } from './PaidOrders';
 
-const { Text, Title } = Typography;
+const { Title } = Typography;
+
+/** In case an event gets lost: a dead connection shows itself this soon. */
+const POLL_MS = 20_000;
+
+type Dialog = 'open' | 'close' | 'cash-in' | 'cash-out';
+const DIALOGS: Dialog[] = ['open', 'close', 'cash-in', 'cash-out'];
 
 export function CashierPage() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const location = useLocation();
+  const embedded = isAdminEmbeddedFloor(useLocation().pathname);
   const user = useAuthStore((s) => s.user);
-  const embedded = isAdminEmbeddedFloor(location.pathname);
-  const allowDiscount = canApplyDiscount(user);
-  const [params] = useSearchParams();
-  const [listTab, setListTab] = useState<'open' | 'paid'>(
-    params.get('tab') === 'paid' ? 'paid' : 'open',
-  );
-  const [selectedId, setSelectedId] = useState<string | undefined>(params.get('orderId') || undefined);
-  const [method, setMethod] = useState<PaymentMethod>('CASH');
-  const [receivedTenge, setReceivedTenge] = useState<number>(0);
-  const [cashPartTenge, setCashPartTenge] = useState<number>(0);
-  const [cardPartTenge, setCardPartTenge] = useState<number>(0);
-  const [shiftModal, setShiftModal] = useState<'open' | 'close' | null>(null);
-  const [cashModal, setCashModal] = useState<'in' | 'out' | null>(null);
-  const [discountOpen, setDiscountOpen] = useState(false);
-  const [prepaidOpen, setPrepaidOpen] = useState(false);
-  const [cashAmount, setCashAmount] = useState(0);
-  const [cashComment, setCashComment] = useState('');
+  const mayCount = hasPermission(user, 'SHIFT_CASH');
+  const [params, setParams] = useSearchParams();
+  const now = useNow();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [selectedId, setSelectedId] = useState(params.get('orderId'));
+  const tab = params.get('tab') === 'paid' ? 'paid' : 'open';
 
+  // The hub and the menu open this page right at a dialog.
+  const action = params.get('action');
   useEffect(() => {
-    const tab = params.get('tab');
-    if (tab === 'paid') setListTab('paid');
-    if (tab === 'open') setListTab('open');
-    const action = params.get('action');
-    if (action === 'open') {
-      setCashAmount(0);
-      setShiftModal('open');
-    } else if (action === 'close') {
-      setCashAmount(0);
-      setShiftModal('close');
-    } else if (action === 'cash-in') {
-      setCashAmount(0);
-      setCashComment('');
-      setCashModal('in');
-    } else if (action === 'cash-out') {
-      setCashAmount(0);
-      setCashComment('');
-      setCashModal('out');
-    }
-  }, [params]);
+    if (!action) return;
+    if (DIALOGS.includes(action as Dialog)) setDialog(action as Dialog);
+    setParams(
+      (current) => {
+        current.delete('action');
+        return current;
+      },
+      { replace: true },
+    );
+  }, [action, setParams]);
 
   const ordersQuery = useQuery({
     queryKey: ['orders', 'open'],
-    queryFn: () => ordersApi.list({ open: true }),
+    queryFn: ordersApi.listOpen,
+    refetchInterval: POLL_MS,
   });
-
-  const paidTodayQuery = useQuery({
-    queryKey: ['dashboard', 'cashier-paid'],
-    queryFn: () => reportsApi.dashboard(),
-    refetchInterval: 20000,
-  });
-
   const shiftQuery = useQuery({
     queryKey: ['shift', 'current'],
     queryFn: shiftsApi.current,
+    refetchInterval: POLL_MS,
   });
-
-  // What stands in the way of closing right now: tables with a printed bill and
-  // no payment, plus any check the OFD has not accepted.
   const blockersQuery = useQuery({
-    queryKey: ['shift', 'close-blockers'],
+    queryKey: ['shift', 'blockers'],
     queryFn: shiftsApi.closeBlockers,
-    refetchInterval: 30000,
+    refetchInterval: POLL_MS,
   });
+
+  const orders = ordersQuery.data ?? [];
+  // Nothing is picked for the cashier: the wrong bill is one tap from paid.
+  const selected = orders.find((o) => o._id === selectedId);
+  const shift = shiftQuery.data;
+  const shiftOpen = shift?.status === 'OPEN';
   const blockers = blockersQuery.data;
-  const [forceClose, setForceClose] = useState(false);
-  const [closeNote, setCloseNote] = useState('');
-
-  const selected: Order | undefined = useMemo(
-    () => (ordersQuery.data || []).find((o) => o._id === selectedId) || ordersQuery.data?.[0],
-    [ordersQuery.data, selectedId],
-  );
-
-  useEffect(() => {
-    if (selected) {
-      setSelectedId(selected._id);
-      const tenge = tiynsToTenge(orderDueTiyns(selected));
-      setReceivedTenge(tenge);
-      setCashPartTenge(Math.floor(tenge / 2));
-      setCardPartTenge(tenge - Math.floor(tenge / 2));
-    }
-  }, [selected?._id, selected?.totalTiyns, selected?.prepaidTiyns]);
-
-  const dueTiyns = selected ? orderDueTiyns(selected) : 0;
-
-  const payMutation = useMutation({
-    mutationFn: async () => {
-      if (!selected) throw new Error('no order');
-      if (method === 'CASH') {
-        const received = tengeToTiyns(receivedTenge);
-        return paymentsApi.create({
-          orderId: selected._id,
-          method: 'CASH',
-          amountTiyns: dueTiyns,
-          // Sent through so the change is recorded against the shift instead of
-          // living only on this screen.
-          receivedCashTiyns: received >= dueTiyns ? received : dueTiyns,
-        });
-      }
-      if (method === 'CARD') {
-        return paymentsApi.create({
-          orderId: selected._id,
-          method: 'CARD',
-          amountTiyns: dueTiyns,
-        });
-      }
-      return paymentsApi.create({
-        orderId: selected._id,
-        method: 'SPLIT',
-        amountTiyns: dueTiyns,
-        splits: [
-          { method: 'CASH', amountTiyns: tengeToTiyns(cashPartTenge) },
-          { method: 'CARD', amountTiyns: tengeToTiyns(cardPartTenge) },
-        ],
-      });
-    },
-    onSuccess: async (res) => {
-      const payment = (res as {
-        payment?: { fiscalReceiptNo?: string; fiscalStatus?: string; fiscalError?: string };
-      })?.payment;
-      // A check the OFD rejected still took the guest's money, so say so loudly
-      // rather than reporting a plain success.
-      if (payment?.fiscalStatus === 'ERROR') {
-        message.error(`${t('cashier.unsentReceipts')}: ${payment.fiscalError || ''}`);
-      } else {
-        message.success(
-          payment?.fiscalReceiptNo
-            ? `${t('app.success')} · ${t('cashier.fiscalReceipt')}: ${payment.fiscalReceiptNo}`
-            : t('app.success'),
-        );
-      }
-      setListTab('paid');
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['orders'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['shift'] }),
-        queryClient.invalidateQueries({ queryKey: ['fiscal'] }),
-      ]);
-    },
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
-  });
-
-  const openShift = useMutation({
-    mutationFn: () => shiftsApi.open(tengeToTiyns(cashAmount)),
-    onSuccess: async () => {
-      message.success(t('app.success'));
-      setShiftModal(null);
-      await queryClient.invalidateQueries({ queryKey: ['shift'] });
-    },
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
-  });
-
-  const closeShift = useMutation({
-    mutationFn: () =>
-      shiftsApi.close(tengeToTiyns(cashAmount), {
-        closeNote: closeNote || undefined,
-        forceWithoutZReport: forceClose,
-      }),
-    onSuccess: async (shift) => {
-      const z = shift.fiscalZReportNumber
-        ? ` · ${t('cashier.zReportDone', { number: shift.fiscalZReportNumber })}`
-        : shift.fiscalError
-          ? ` · ${t('cashier.zReportFailed')}`
-          : '';
-      message.success(
-        `${t('cashier.discrepancy')}: ${formatMoney(shift.discrepancyTiyns || 0)}${z}`,
-      );
-      setShiftModal(null);
-      setForceClose(false);
-      setCloseNote('');
-      await queryClient.invalidateQueries({ queryKey: ['shift'] });
-    },
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
-  });
+  const longShift =
+    shiftOpen && now - new Date(shift.openedAt).getTime() > 23 * 60 * 60 * 1000;
 
   const xReport = useMutation({
-    mutationFn: () => paymentsApi.xReport(),
-    onSuccess: (res) =>
-      res.ok
-        ? message.success(
-            res.skipped ? t('app.success') : `${t('cashier.xReport')} ${res.reportNumber ?? ''}`,
-          )
-        : message.error(res.error || t('app.error')),
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
+    mutationFn: paymentsApi.xReport,
+    onSuccess: (report) =>
+      report.ok
+        ? message.success(`${t('cashier.xReport')} ${report.reportNumber ?? ''}`)
+        : message.error(report.error || t('app.error'), 6),
+    onError: (error) => message.error(apiMessage(error), 6),
   });
 
-  const retryFiscal = useMutation({
-    mutationFn: (paymentId: string) => paymentsApi.retryFiscal(paymentId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['shift', 'close-blockers'] });
-    },
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
-  });
+  const selectOrder = (orderId: string) => {
+    setSelectedId(orderId);
+    setParams({}, { replace: true });
+  };
 
-  const cashMove = useMutation({
-    mutationFn: async () => {
-      const tiyns = tengeToTiyns(cashAmount);
-      if (cashModal === 'in') return shiftsApi.cashIn(tiyns, cashComment || undefined);
-      return shiftsApi.cashOut(tiyns, cashComment || undefined);
-    },
-    onSuccess: async () => {
-      message.success(t('app.success'));
-      setCashModal(null);
-      setCashAmount(0);
-      setCashComment('');
-      await queryClient.invalidateQueries({ queryKey: ['shift'] });
-    },
-    onError: (err) => message.error(apiMessage(err, t('app.error'))),
-  });
-
-  const changeTiyns =
-    selected && method === 'CASH'
-      ? Math.max(0, tengeToTiyns(receivedTenge) - dueTiyns)
-      : 0;
-
-  // The parts of a split have to add up to the amount being settled, so say so
-  // here rather than letting the server reject the payment.
-  const splitTotalTiyns = tengeToTiyns(cashPartTenge) + tengeToTiyns(cardPartTenge);
-  const splitMismatch = method === 'SPLIT' && splitTotalTiyns !== dueTiyns;
-
-  const shift = shiftQuery.data;
-  const shiftOpen = Boolean(shift && shift.status === 'OPEN');
-
-  // One definition of the shift controls, rendered in both the standalone and
-  // the admin-embedded header instead of being duplicated. Opening and closing
-  // the shift stay on the bar; drawer moves and the X-report are secondary and
-  // fold into the header menu on a phone.
-  const primaryShiftAction = !shiftOpen ? (
+  const shiftButton = shiftQuery.isSuccess && (
     <Button
       size="large"
-      type="primary"
-      onClick={() => {
-        setCashAmount(0);
-        setShiftModal('open');
-      }}
+      type={shiftOpen ? 'default' : 'primary'}
+      onClick={() => setDialog(shiftOpen ? 'close' : 'open')}
     >
-      {t('cashier.openShift')}
-    </Button>
-  ) : (
-    <Button
-      size="large"
-      danger={blockers ? !blockers.canClose : false}
-      onClick={() => {
-        setCashAmount(0);
-        setShiftModal('close');
-      }}
-    >
-      {t('cashier.closeShift')}
+      {t(shiftOpen ? 'cashier.closeShift' : 'cashier.openShift')}
     </Button>
   );
-
-  const secondaryShiftActions = shiftOpen ? (
+  const moreButtons = shiftOpen && (
     <>
-      <Button
-        size="large"
-        onClick={() => {
-          setCashAmount(0);
-          setCashComment('');
-          setCashModal('in');
-        }}
-      >
-        {t('cashier.cashIn')}
-      </Button>
-      <Button
-        size="large"
-        onClick={() => {
-          setCashAmount(0);
-          setCashComment('');
-          setCashModal('out');
-        }}
-      >
-        {t('cashier.cashOut')}
-      </Button>
+      {mayCount && (
+        <>
+          <Button size="large" onClick={() => setDialog('cash-in')}>
+            {t('cashier.cashIn')}
+          </Button>
+          <Button size="large" onClick={() => setDialog('cash-out')}>
+            {t('cashier.cashOut')}
+          </Button>
+        </>
+      )}
       <Button size="large" loading={xReport.isPending} onClick={() => xReport.mutate()}>
         {t('cashier.xReport')}
       </Button>
     </>
-  ) : null;
+  );
 
   return (
-    <div style={{ minHeight: embedded ? undefined : '100vh', background: '#ebe4d8' }}>
-      {!embedded && (
-        <StaffHeader
-          title={t('cashier.title')}
-          extra={primaryShiftAction}
-          menuExtra={secondaryShiftActions}
-        />
-      )}
-      {embedded && (
-        <Space wrap style={{ marginBottom: 12 }}>
-          <Title level={3} style={{ margin: 0, fontFamily: 'Fraunces, serif', color: 'var(--brand, #143d34)', marginRight: 12 }}>
+    <div className={embedded ? 'floor-page floor-page--embedded' : 'floor-page'}>
+      {embedded ? (
+        <Flex gap={8} wrap="wrap" align="center" className="floor-page-bar">
+          <Title level={3} className="floor-page-title">
             {t('cashier.title')}
           </Title>
-          {primaryShiftAction}
-          {secondaryShiftActions}
-        </Space>
+          {shiftButton}
+          {moreButtons}
+        </Flex>
+      ) : (
+        <StaffHeader title={t('cashier.title')} extra={shiftButton} menuExtra={moreButtons} />
       )}
 
-      <div style={{ padding: 16 }}>
-        {!shiftOpen && (
+      <div className="floor-page-body">
+        {shiftQuery.isSuccess && !shiftOpen && (
           <Alert type="warning" showIcon title={t('cashier.noShift')} style={{ marginBottom: 16 }} />
         )}
-
-        {shiftOpen && blockers && !blockers.canClose && (
-          <div style={{ marginBottom: 16 }}>
-            <ShiftCloseChecklist
-              blockers={blockers}
-              onOpenOrder={(orderId) => {
-                setSelectedId(orderId);
-                setListTab('open');
-              }}
-              onRetryFiscal={(paymentId) => retryFiscal.mutate(paymentId)}
-              retrying={retryFiscal.isPending}
-            />
-          </div>
+        {longShift && (
+          <Alert type="warning" showIcon title={t('cashier.longShift')} style={{ marginBottom: 16 }} />
         )}
+        {shiftOpen && blockers && <ShiftBlockers blockers={blockers} onOpenOrder={selectOrder} />}
 
         <Row gutter={[16, 16]}>
-          <Col xs={24} lg={10}>
+          <Col xs={24} lg={tab === 'paid' ? 24 : 10}>
             <Card>
               <Tabs
-                activeKey={listTab}
-                onChange={(k) => setListTab(k as 'open' | 'paid')}
+                activeKey={tab}
+                onChange={(key) =>
+                  setParams(key === 'paid' ? { tab: 'paid' } : {}, { replace: true })
+                }
                 items={[
                   {
                     key: 'open',
-                    label: t('cashier.openOrders'),
+                    label: `${t('cashier.openOrders')} (${orders.length})`,
                     children: ordersQuery.isLoading ? (
                       <Spin />
                     ) : (
-                      <List
-                        dataSource={ordersQuery.data || []}
-                        locale={{ emptyText: t('app.empty') }}
-                        renderItem={(order) => (
-                          <List.Item
-                            onClick={() => setSelectedId(order._id)}
-                            style={{
-                              cursor: 'pointer',
-                              background:
-                                selectedId === order._id ? 'rgba(31,111,91,0.1)' : undefined,
-                              borderRadius: 8,
-                              padding: 12,
-                            }}
-                          >
-                            <List.Item.Meta
-                              title={`#${order.number ?? order._id.slice(-4)} · ${order.tableName || ''}`}
-                              description={
-                                <>
-                                  {t(`orderStatus.${order.status}`)}
-                                  {order.createdAt
-                                    ? ` · ${formatDateTime(order.createdAt)} (${formatElapsed(order.createdAt)})`
-                                    : ''}
-                                </>
-                              }
-                            />
-                            <Text strong>{formatMoney(order.totalTiyns)}</Text>
-                          </List.Item>
-                        )}
+                      <OpenOrdersList
+                        orders={orders}
+                        selectedId={selected?._id}
+                        onSelect={setSelectedId}
                       />
                     ),
                   },
-                  {
-                    key: 'paid',
-                    label: t('cashier.paidToday'),
-                    children: paidTodayQuery.isLoading ? (
-                      <Spin />
-                    ) : (
-                      <List
-                        dataSource={paidTodayQuery.data?.paidOrders || []}
-                        locale={{ emptyText: t('app.empty') }}
-                        renderItem={(order) => (
-                          <List.Item style={{ padding: 12 }}>
-                            <List.Item.Meta
-                              title={`#${order.number ?? order._id.slice(-4)} · ${order.tableName || ''}`}
-                              description={
-                                order.paidAt
-                                  ? `${t('orderStatus.PAID')} · ${formatDateTime(order.paidAt)}`
-                                  : t('orderStatus.PAID')
-                              }
-                            />
-                            <Text strong>{formatMoney(order.totalTiyns)}</Text>
-                          </List.Item>
-                        )}
-                      />
-                    ),
-                  },
+                  { key: 'paid', label: t('cashier.paidToday'), children: <PaidOrders /> },
                 ]}
               />
             </Card>
           </Col>
 
-          <Col xs={24} lg={14}>
-            <Card title={t('cashier.paymentForm')}>
-              {listTab === 'paid' ? (
-                <Text type="secondary">{t('cashier.paidTodayHint')}</Text>
-              ) : !selected ? (
-                <Text type="secondary">{t('cashier.selectOrder')}</Text>
-              ) : (
-                <>
-                  <Title level={3} style={{ marginTop: 0, fontFamily: 'Fraunces, serif' }}>
-                    {t('waiter.due')}: {formatMoney(dueTiyns)}
-                  </Title>
-                  <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                    {t('payment.total')}: {formatMoney(selected.totalTiyns)}
-                    {(selected.prepaidTiyns || 0) > 0
-                      ? ` · ${t('waiter.prepaid')}: −${formatMoney(selected.prepaidTiyns || 0)}`
-                      : ''}
-                    {' · '}
-                    {t('waiter.service')}: {formatMoney(selected.serviceChargeTiyns || 0)}
-                  </Text>
-                  <Space wrap style={{ marginBottom: 16 }}>
-                    {allowDiscount && (
-                      <Button
-                        icon={<PercentageOutlined />}
-                        onClick={() => setDiscountOpen(true)}
-                      >
-                        {t('waiter.applyDiscount')}
-                      </Button>
-                    )}
-                    <Button onClick={() => setPrepaidOpen(true)}>
-                      {t('waiter.prepaid')}
-                    </Button>
-                  </Space>
-                  <Radio.Group
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                    optionType="button"
-                    buttonStyle="solid"
-                    size="large"
-                    style={{ marginBottom: 16, display: 'block' }}
-                    options={[
-                      { value: 'CASH', label: t('payment.CASH') },
-                      { value: 'CARD', label: t('payment.CARD') },
-                      { value: 'SPLIT', label: t('payment.SPLIT') },
-                    ]}
-                  />
-
-                  {method === 'CASH' && (
-                    <Form layout="vertical">
-                      <Form.Item label={t('payment.received')}>
-                        <InputNumber
-                          min={0}
-                          value={receivedTenge}
-                          onChange={(v) => setReceivedTenge(Number(v) || 0)}
-                          size="large"
-                          style={{ width: '100%' }}
-                          addonAfter="₸"
-                        />
-                      </Form.Item>
-                      <Alert
-                        type="info"
-                        title={`${t('payment.change')}: ${formatMoney(changeTiyns)}`}
-                      />
-                    </Form>
-                  )}
-
-                  {method === 'SPLIT' && (
-                    <Form layout="vertical">
-                      <Form.Item label={t('payment.cashPart')}>
-                        <InputNumber
-                          min={0}
-                          value={cashPartTenge}
-                          onChange={(v) => setCashPartTenge(Number(v) || 0)}
-                          size="large"
-                          style={{ width: '100%' }}
-                          addonAfter="₸"
-                        />
-                      </Form.Item>
-                      <Form.Item label={t('payment.cardPart')}>
-                        <InputNumber
-                          min={0}
-                          value={cardPartTenge}
-                          onChange={(v) => setCardPartTenge(Number(v) || 0)}
-                          size="large"
-                          style={{ width: '100%' }}
-                          addonAfter="₸"
-                        />
-                      </Form.Item>
-                      {splitMismatch && (
-                        <Alert
-                          type="warning"
-                          showIcon
-                          title={`${formatMoney(splitTotalTiyns)} ≠ ${formatMoney(dueTiyns)}`}
-                        />
-                      )}
-                    </Form>
-                  )}
-
-                  <Divider />
-                  <Button
-                    type="primary"
-                    size="large"
-                    block
-                    style={{ height: 52 }}
-                    disabled={!shiftOpen || splitMismatch}
-                    loading={payMutation.isPending}
-                    onClick={() => payMutation.mutate()}
-                  >
-                    {t('payment.pay')}
-                  </Button>
-                </>
-              )}
-            </Card>
-          </Col>
+          {tab === 'open' && (
+            <Col xs={24} lg={14}>
+              <Card title={t('cashier.paymentForm')}>
+                {selected ? (
+                  <OpenOrderCard order={selected}>
+                    <PaymentForm
+                      order={selected}
+                      confirm
+                      blocked={shiftOpen ? undefined : t('cashier.noShift')}
+                      onPaid={() => setSelectedId(null)}
+                    />
+                  </OpenOrderCard>
+                ) : (
+                  <Empty description={t('cashier.selectOrder')} />
+                )}
+              </Card>
+            </Col>
+          )}
         </Row>
       </div>
 
-      <Modal
-        open={shiftModal !== null}
-        title={shiftModal === 'open' ? t('cashier.openShift') : t('cashier.closeShift')}
-        onCancel={() => setShiftModal(null)}
-        onOk={() => {
-          if (shiftModal === 'open') openShift.mutate();
-          else closeShift.mutate();
-        }}
-        confirmLoading={openShift.isPending || closeShift.isPending}
-      >
-        <Form layout="vertical">
-          <Form.Item
-            label={shiftModal === 'open' ? t('cashier.openingCash') : t('cashier.closingCash')}
-          >
-            <InputNumber
-              min={0}
-              value={cashAmount}
-              onChange={(v) => setCashAmount(Number(v) || 0)}
-              size="large"
-              style={{ width: '100%' }}
-              addonAfter="₸"
-            />
-          </Form.Item>
-          {shiftModal === 'close' && (
-            <>
-              {shift?.expectedCashTiyns != null && (
-                <Alert
-                  type="info"
-                  title={`${t('cashier.expected')}: ${formatMoney(shift.expectedCashTiyns)}`}
-                  style={{ marginBottom: 12 }}
-                />
-              )}
-              {blockers?.canClose && (
-                <Alert
-                  type="success"
-                  showIcon
-                  title={t('cashier.readyToClose')}
-                  style={{ marginBottom: 12 }}
-                />
-              )}
-              <Form.Item label={t('cashier.closeNote')}>
-                <Input
-                  value={closeNote}
-                  onChange={(e) => setCloseNote(e.target.value)}
-                  size="large"
-                />
-              </Form.Item>
-              {/* Last resort when the OFD is unreachable at closing time: the
-                  POS shift closes, the fiscal one stays open and must be closed
-                  in the provider's cabinet. */}
-              <Checkbox
-                checked={forceClose}
-                onChange={(e) => setForceClose(e.target.checked)}
-              >
-                {t('cashier.forceClose')}
-              </Checkbox>
-              {forceClose && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  style={{ marginTop: 8 }}
-                  title={t('cashier.forceCloseHint')}
-                />
-              )}
-            </>
-          )}
-        </Form>
-      </Modal>
-
-      <Modal
-        open={cashModal !== null}
-        title={cashModal === 'in' ? t('cashier.cashIn') : t('cashier.cashOut')}
-        onCancel={() => setCashModal(null)}
-        onOk={() => cashMove.mutate()}
-        confirmLoading={cashMove.isPending}
-        okButtonProps={{ disabled: cashAmount <= 0 }}
-      >
-        <Form layout="vertical">
-          <Form.Item label={t('payment.amount')}>
-            <InputNumber
-              min={0}
-              value={cashAmount}
-              onChange={(v) => setCashAmount(Number(v) || 0)}
-              size="large"
-              style={{ width: '100%' }}
-              addonAfter="₸"
-            />
-          </Form.Item>
-          <Form.Item label={t('cashier.cashComment')}>
-            <Input
-              value={cashComment}
-              onChange={(e) => setCashComment(e.target.value)}
-              size="large"
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      {selected && (
-        <ApplyDiscountModal
-          open={discountOpen}
-          orderId={selected._id}
-          onClose={() => setDiscountOpen(false)}
-        />
-      )}
-      {selected && (
-        <SetPrepaidModal
-          open={prepaidOpen}
-          order={selected}
-          onClose={() => setPrepaidOpen(false)}
-        />
+      <OpenShiftModal open={dialog === 'open'} onClose={() => setDialog(null)} />
+      {shift && (
+        <>
+          <CloseShiftModal
+            open={dialog === 'close'}
+            shift={shift}
+            blockers={blockers}
+            onClose={() => setDialog(null)}
+          />
+          <CashMoveModal
+            open={dialog === 'cash-in' || dialog === 'cash-out'}
+            type={dialog === 'cash-out' ? 'CASH_OUT' : 'CASH_IN'}
+            shift={shift}
+            onClose={() => setDialog(null)}
+          />
+        </>
       )}
     </div>
   );

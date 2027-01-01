@@ -1,252 +1,184 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Col, Empty, Flex, Row, Segmented, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Col, Empty, Flex, Row, Segmented, Spin, Typography, message, notification } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
-import { StaffHeader } from '../../components/StaffHeader';
 import { kitchenApi } from '../../api/endpoints';
-import { connectSocket, joinKitchenRoom } from '../../websocket/socket';
+import { StaffHeader } from '../../components/StaffHeader';
+import { useNow } from '../../hooks/useNow';
+import { ring, useSound } from '../../live/sound';
 import { useAuthStore } from '../../stores/authStore';
-import { centerLabel } from '../../utils/centers';
-import { formatDateTime, formatElapsed } from '../../utils/time';
-import { isAdminEmbeddedFloor } from '../../utils/paths';
 import type { KitchenOrder, KitchenStatus, ProductionCenter } from '../../types';
+import { apiMessage } from '../../utils/apiError';
+import { centerLabel, KITCHEN_CENTERS } from '../../utils/centers';
+import { isAdminEmbeddedFloor } from '../../utils/paths';
+import { connectSocket } from '../../websocket/socket';
+import { KitchenTicket } from './KitchenTicket';
 
-const { Text, Title } = Typography;
+const { Title } = Typography;
 
-const COLUMNS: { key: KitchenStatus; next?: KitchenStatus; actionKey: string }[] = [
-  { key: 'NEW', next: 'ACCEPTED', actionKey: 'kitchen.accept' },
-  { key: 'COOKING', next: 'READY', actionKey: 'kitchen.markReady' },
-  { key: 'READY', next: 'SERVED', actionKey: 'kitchen.markServed' },
+const POLL_MS = 15_000;
+const CENTER_KEY = 'tyan-shan-kitchen-center';
+
+type Column = 'NEW' | 'COOKING' | 'READY';
+type Filter = 'ALL' | ProductionCenter;
+
+const COLUMNS: Array<{ key: Column; has: KitchenStatus[]; action: string }> = [
+  { key: 'NEW', has: ['NEW'], action: 'kitchen.startCooking' },
+  { key: 'COOKING', has: ['ACCEPTED', 'COOKING'], action: 'kitchen.markReady' },
+  { key: 'READY', has: ['READY'], action: 'kitchen.markServed' },
 ];
 
-const CENTER_FILTERS: Array<{ value: 'ALL' | ProductionCenter; label: string }> = [
-  { value: 'ALL', label: 'Все цеха' },
-  { value: 'COLD', label: 'Холодный' },
-  { value: 'KITCHEN', label: 'Китайский' },
-  { value: 'GRILL', label: 'Мангал' },
-  { value: 'BAR', label: 'Бар' },
-  { value: 'DESSERT', label: 'Десерты' },
-];
+const NEXT_STEP = {
+  NEW: kitchenApi.cooking,
+  COOKING: kitchenApi.ready,
+  READY: kitchenApi.served,
+};
 
-function Ticket({
-  order,
-  actionLabel,
-  onAction,
-  loading,
-}: {
-  order: KitchenOrder;
-  actionLabel: string;
-  onAction: () => void;
-  loading: boolean;
-}) {
-  const elapsed = formatElapsed(order.createdAt);
-  return (
-    <div
-      style={{
-        background: 'var(--card, #faf7f1)',
-        borderRadius: 12,
-        padding: '14px 12px',
-        marginBottom: 10,
-        border: '1px solid #d4cbbd',
-        boxShadow: '0 4px 12px rgba(20,61,52,0.08)',
-        touchAction: 'manipulation',
-      }}
-    >
-      <Flex justify="space-between" align="flex-start" gap={8}>
-        <div style={{ minWidth: 0 }}>
-          <Title level={5} style={{ margin: 0, fontFamily: 'Fraunces, serif', color: 'var(--brand, #143d34)' }}>
-            #{order.orderNumber ?? order.orderId.slice(-4)}
-          </Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
-            {order.tableName || '—'}
-            {order.createdAt ? ` · ${formatDateTime(order.createdAt)}` : ''}
-            {elapsed ? ` · ${elapsed}` : ''}
-          </Text>
-        </div>
-        <Tag color="geekblue" style={{ margin: 0 }}>
-          {centerLabel(order.productionCenter)}
-        </Tag>
-      </Flex>
-      <ul style={{ paddingLeft: 18, margin: '8px 0' }}>
-        {order.items.map((item, idx) => (
-          <li key={`${item.name}-${idx}`} style={{ marginBottom: 4, fontSize: 15, fontWeight: 600 }}>
-            {item.quantity}× {item.name}
-            {item.modifiers?.length ? (
-              <div style={{ color: '#5c6b63', fontSize: 12, fontWeight: 400 }}>
-                {item.modifiers
-                  .map((m) => (typeof m === 'string' ? m : (m as { name?: string }).name || ''))
-                  .filter(Boolean)
-                  .join(', ')}
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <Button type="primary" block size="large" loading={loading} onClick={onAction} style={{ height: 44 }}>
-        {actionLabel}
-      </Button>
-    </div>
-  );
+/** Which workshops this person's screen can show. */
+function centersFor(role?: string): ProductionCenter[] {
+  if (role === 'BAR') return ['BAR'];
+  if (role === 'KITCHEN') return [...KITCHEN_CENTERS, 'OTHER'];
+  return [...KITCHEN_CENTERS, 'BAR', 'OTHER'];
+}
+
+/** Rings when a ticket appears that this very screen has not shown before. */
+function useNewTicketBell(tickets: KitchenOrder[] | undefined, filter: Filter) {
+  const known = useRef<{ filter: Filter; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!tickets) return;
+    const ids = new Set(tickets.filter((o) => o.status === 'NEW').map((o) => o._id));
+    const before = known.current;
+    known.current = { filter, ids };
+    if (before?.filter !== filter) return;
+    if ([...ids].some((id) => !before.ids.has(id))) ring('order');
+  }, [tickets, filter]);
+}
+
+function useCancelNotice() {
+  const { t } = useTranslation();
+  const [notify, holder] = notification.useNotification({ placement: 'top', top: 72 });
+  useEffect(() => {
+    const socket = connectSocket();
+    const onCancelled = ({ tableName, items }: { tableName?: string; items: string[] }) => {
+      ring('cancelled');
+      notify.error({
+        duration: 0,
+        title: t('kitchen.cancelledFor', { table: tableName ?? '' }),
+        description: items.join(', '),
+      });
+    };
+    socket.on('KITCHEN_ITEMS_CANCELLED', onCancelled);
+    return () => void socket.off('KITCHEN_ITEMS_CANCELLED', onCancelled);
+  }, [notify, t]);
+  return holder;
 }
 
 export function KitchenPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const location = useLocation();
-  const embedded = isAdminEmbeddedFloor(location.pathname);
-  const restaurantId = useAuthStore((s) => s.restaurantId);
+  const embedded = isAdminEmbeddedFloor(useLocation().pathname);
   const role = useAuthStore((s) => s.user?.role);
-  const roleLockedCenter: ProductionCenter | null =
-    role === 'BAR' ? 'BAR' : role === 'KITCHEN' ? 'KITCHEN' : null;
-  const [centerFilter, setCenterFilter] = useState<'ALL' | ProductionCenter>(
-    roleLockedCenter || 'ALL',
-  );
-  const [, setTick] = useState(0);
+  const now = useNow();
+  const sound = useSound();
+  const centers = centersFor(role);
+  const [filter, setFilter] = useState<Filter>(() => {
+    const saved = localStorage.getItem(CENTER_KEY) as Filter | null;
+    return saved && centers.includes(saved as ProductionCenter) ? saved : 'ALL';
+  });
 
-  useEffect(() => {
-    if (roleLockedCenter) setCenterFilter(roleLockedCenter);
-  }, [roleLockedCenter]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const listQuery = useQuery({
+  const board = useQuery({
     queryKey: ['kitchen'],
-    queryFn: () => kitchenApi.list(),
-    refetchInterval: 15000,
+    queryFn: kitchenApi.list,
+    refetchInterval: POLL_MS,
+  });
+  const tickets = board.data?.filter((o) =>
+    filter === 'ALL' ? centers.includes(o.productionCenter) : o.productionCenter === filter,
+  );
+  useNewTicketBell(tickets, filter);
+  const cancelNotice = useCancelNotice();
+
+  const step = useMutation({
+    mutationFn: ({ id, from }: { id: string; from: Column }) => NEXT_STEP[from](id),
+    onError: (error) => message.error(apiMessage(error), 5),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['kitchen'] }),
   });
 
-  useEffect(() => {
-    const s = connectSocket();
-    if (restaurantId) joinKitchenRoom(restaurantId);
-    const refresh = () => {
-      void queryClient.invalidateQueries({ queryKey: ['kitchen'] });
-    };
-    s.on('KITCHEN_ORDER_CREATED', refresh);
-    s.on('KITCHEN_ORDER_UPDATED', refresh);
-    s.on('KITCHEN_STATUS_CHANGED', refresh);
-    s.on('KITCHEN_UPDATED', refresh);
-    s.on('ORDER_UPDATED', refresh);
-    return () => {
-      s.off('KITCHEN_ORDER_CREATED', refresh);
-      s.off('KITCHEN_ORDER_UPDATED', refresh);
-      s.off('KITCHEN_STATUS_CHANGED', refresh);
-      s.off('KITCHEN_UPDATED', refresh);
-      s.off('ORDER_UPDATED', refresh);
-    };
-  }, [restaurantId, queryClient]);
-
-  const mutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: KitchenStatus }) => {
-      if (status === 'ACCEPTED') {
-        await kitchenApi.accept(id);
-        return kitchenApi.cooking(id);
-      }
-      if (status === 'READY') return kitchenApi.ready(id);
-      if (status === 'SERVED') return kitchenApi.served(id);
-      return kitchenApi.cooking(id);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['kitchen'] });
-    },
-    onError: () => message.error(t('app.error')),
-  });
-
-  const filterOptions = useMemo(() => {
-    if (role === 'BAR') {
-      return [{ value: 'BAR' as const, label: 'Бар' }];
-    }
-    if (role === 'KITCHEN') {
-      return CENTER_FILTERS.filter((f) => f.value !== 'BAR');
-    }
-    return CENTER_FILTERS;
-  }, [role]);
-
-  const filtered = useMemo(() => {
-    const all = listQuery.data || [];
-    if (role === 'BAR') return all.filter((o) => o.productionCenter === 'BAR');
-    if (role === 'KITCHEN') {
-      const kitchenSet = all.filter((o) => o.productionCenter !== 'BAR');
-      if (centerFilter === 'ALL') return kitchenSet;
-      return kitchenSet.filter((o) => o.productionCenter === centerFilter);
-    }
-    if (centerFilter === 'ALL') return all;
-    return all.filter((o) => o.productionCenter === centerFilter);
-  }, [listQuery.data, centerFilter, role]);
-
-  const byStatus = (status: KitchenStatus) => {
-    if (status === 'COOKING') {
-      return filtered.filter((o) => o.status === 'COOKING' || o.status === 'ACCEPTED');
-    }
-    return filtered.filter((o) => o.status === status);
+  const pickFilter = (value: Filter) => {
+    localStorage.setItem(CENTER_KEY, value);
+    setFilter(value);
   };
 
   return (
-    <div style={{ minHeight: embedded ? undefined : '100vh', background: '#ebe4d8' }}>
-      {!embedded && <StaffHeader title={t('kitchen.title')} />}
-      {embedded && (
-        <Title level={3} style={{ marginTop: 0, marginBottom: 12, fontFamily: 'Fraunces, serif', color: 'var(--brand, #143d34)' }}>
+    <div className={embedded ? 'floor-page floor-page--embedded' : 'floor-page'}>
+      {cancelNotice}
+      {embedded ? (
+        <Title level={3} className="floor-page-bar floor-page-title">
           {t('kitchen.title')}
         </Title>
+      ) : (
+        <StaffHeader title={t('kitchen.title')} />
       )}
-      <div style={{ padding: embedded ? 0 : 12 }}>
-        {filterOptions.length > 1 && (
-          <div style={{ overflowX: 'auto', marginBottom: 12 }}>
-            <Segmented
-              value={centerFilter}
-              onChange={(v) => setCenterFilter(v as 'ALL' | ProductionCenter)}
-              options={filterOptions}
+      <div className="floor-page-body">
+        {sound.on && sound.waiting && (
+          <Alert type="info" showIcon title={t('app.touchForSound')} style={{ marginBottom: 12 }} />
+        )}
+        {board.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title={apiMessage(board.error)}
+            style={{ marginBottom: 12 }}
+          />
+        )}
+        {centers.length > 1 && (
+          <div className="hall-switch">
+            <Segmented<Filter>
               size="large"
+              value={filter}
+              onChange={pickFilter}
+              options={[
+                { value: 'ALL', label: t('kitchen.allCenters') },
+                ...centers
+                  .filter((c) => c !== 'OTHER')
+                  .map((c) => ({ value: c, label: centerLabel(c) })),
+              ]}
             />
           </div>
         )}
-        {listQuery.isLoading ? (
+        {board.isLoading ? (
           <Flex justify="center" style={{ padding: 48 }}>
             <Spin size="large" />
           </Flex>
         ) : (
           <Row gutter={[12, 12]}>
-            {COLUMNS.map((col) => (
-              <Col xs={24} md={8} key={col.key}>
-                <div
-                  style={{
-                    background: '#143d34',
-                    color: '#f4efe6',
-                    borderRadius: 12,
-                    padding: '10px 14px',
-                    marginBottom: 10,
-                    fontWeight: 700,
-                    fontSize: 16,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span>{t(`kitchenStatus.${col.key}`)}</span>
-                  <span style={{ opacity: 0.8 }}>{byStatus(col.key).length}</span>
-                </div>
-                {byStatus(col.key).length === 0 ? (
-                  <Empty description={t('kitchen.empty')} />
-                ) : (
-                  byStatus(col.key).map((order) => (
-                    <Ticket
-                      key={order._id}
-                      order={order}
-                      actionLabel={t(col.actionKey)}
-                      loading={mutation.isPending && mutation.variables?.id === order._id}
-                      onAction={() =>
-                        mutation.mutate({
-                          id: order._id,
-                          status: col.next || 'COOKING',
-                        })
-                      }
+            {COLUMNS.map((column) => {
+              const rows = (tickets ?? []).filter((o) => column.has.includes(o.status));
+              return (
+                <Col xs={24} md={8} key={column.key}>
+                  <div className="kitchen-column-title">
+                    <span>{t(`kitchenStatus.${column.key}`)}</span>
+                    <span>{rows.length}</span>
+                  </div>
+                  {!rows.length && (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={t('kitchen.empty')}
                     />
-                  ))
-                )}
-              </Col>
-            ))}
+                  )}
+                  {rows.map((ticket) => (
+                    <KitchenTicket
+                      key={ticket._id}
+                      ticket={ticket}
+                      now={now}
+                      actionLabel={t(column.action)}
+                      busy={step.isPending && step.variables.id === ticket._id}
+                      onAction={() => step.mutate({ id: ticket._id, from: column.key })}
+                    />
+                  ))}
+                </Col>
+              );
+            })}
           </Row>
         )}
       </div>
