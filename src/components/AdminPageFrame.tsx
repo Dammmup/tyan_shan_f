@@ -33,7 +33,6 @@ export function AdminPageFrame({ title, hint, actions, children, padBottom }: Pr
               order={2}
               style={{
                 margin: 0,
-                fontFamily: 'Fraunces, serif',
                 color: '#143d34',
                 fontSize: 'clamp(1.25rem, 4vw, 1.75rem)',
               }}

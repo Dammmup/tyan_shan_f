@@ -143,7 +143,6 @@ canvas {
 h3.floor-page-title.floor-page-title,
 .login-title.login-title {
   margin: 0;
-  font-family: 'Fraunces', Georgia, serif;
   color: var(--brand);
 }
 
@@ -158,7 +157,6 @@ h3.floor-page-title.floor-page-title,
 
 .staff-header-title.staff-header-title {
   margin: 0;
-  font-family: 'Fraunces', Georgia, serif;
   font-size: clamp(1.05rem, 4.5vw, 1.35rem);
   color: #f7f3ea;
 }
@@ -183,6 +181,10 @@ h3.floor-page-title.floor-page-title,
   .staff-header-narrow {
     display: flex !important;
   }
+}
+
+.ant-drawer-body > h5.ant-typography:first-child {
+  margin-top: 0;
 }
 
 .staff-drawer-actions .ant-btn {
@@ -227,10 +229,35 @@ h3.floor-page-title.floor-page-title,
   border-color: #ffd66b;
 }
 
+/* On a computer the hall fills the screen instead of one thin row. */
+@media (min-width: 900px) {
+  .table-grid {
+    grid-template-columns: repeat(var(--table-columns, 5), 1fr);
+    gap: 16px;
+  }
+
+  .table-tile {
+    min-height: clamp(130px, calc((100dvh - 130px) / var(--table-rows, 2) - 16px), 280px);
+    padding: 18px;
+    font-size: 17px;
+  }
+
+  .table-tile-name {
+    font-size: 28px;
+  }
+
+  .table-tile-sum {
+    font-size: 22px;
+  }
+
+  .table-tile-note.table-tile-note {
+    font-size: 15px;
+  }
+}
+
 .table-tile-name {
-  font-family: 'Fraunces', Georgia, serif;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .table-tile-sum {
@@ -275,6 +302,13 @@ h3.floor-page-title.floor-page-title,
   margin-top: 12px;
 }
 
+/* Room for the longest words of the menu, such as «Картофельный». */
+@media (min-width: 768px) {
+  .dish-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+
 .category-strip + .dish-grid {
   margin-top: 0;
 }
@@ -317,6 +351,7 @@ h3.floor-page-title.floor-page-title,
 
 .dish-name {
   font-weight: 700;
+  hyphens: auto;
   overflow-wrap: anywhere;
 }
 
@@ -358,7 +393,7 @@ h3.floor-page-title.floor-page-title,
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: rgba(20, 61, 52, 0.97);
+  background: #143d34;
 }
 
 .order-bar .ant-btn {
@@ -403,7 +438,7 @@ h3.floor-page-title.floor-page-title,
 
 /* What the guest asked for must not be missed by anyone down the line. */
 .line-note {
-  display: inline-block;
+  width: fit-content;
   margin: 4px 0;
   padding: 2px 8px;
   border-radius: 6px;
@@ -411,6 +446,24 @@ h3.floor-page-title.floor-page-title,
   color: #5b3d00;
   font-size: 15px;
   font-weight: 600;
+}
+
+/* Four ways to pay do not fit across a phone with their full names. */
+@media (max-width: 520px) {
+  .pay-methods .ant-segmented-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .pay-methods .ant-segmented-item {
+    width: 100%;
+    text-align: center;
+  }
+
+  /* The sliding marker only knows how to move along one row. */
+  .pay-methods .ant-segmented-thumb {
+    display: none;
+  }
 }
 
 .bill-lines {
@@ -426,9 +479,8 @@ h3.floor-page-title.floor-page-title,
 }
 
 .bill-due {
-  font-family: 'Fraunces', Georgia, serif;
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--brand-mid);
 }
 

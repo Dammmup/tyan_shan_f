@@ -7,8 +7,7 @@ export const mantineTheme = createTheme({
   primaryColor: 'teal',
   fontFamily: 'Manrope, Segoe UI, sans-serif',
   headings: {
-    fontFamily: 'Fraunces, Georgia, serif',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   defaultRadius: 'md',
   colors: {

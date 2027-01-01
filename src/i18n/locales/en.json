@@ -624,7 +624,7 @@
     "depositReceiptHint": "Ask your accountant which one is right for you.",
     "depositMode": {
       "SEPARATE": "At once, on its own receipt",
-      "WITH_FINAL": "Together with the final receipt"
+      "WITH_FINAL": "No receipt, the final one covers it all"
     },
     "fiscalMode": {
       "off": "None",

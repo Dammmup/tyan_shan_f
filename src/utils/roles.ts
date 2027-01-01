@@ -111,4 +111,6 @@ export const TABLE_STATUS_COLORS: Record<string, string> = {
   OCCUPIED: '#b04a17',
   RESERVED: '#85611f',
   DISABLED: '#6e675e',
+  /** Not a status of its own: the guests have been given their bill. */
+  BILL: '#2b5f9e',
 };
