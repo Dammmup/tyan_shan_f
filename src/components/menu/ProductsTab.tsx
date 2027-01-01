@@ -9,7 +9,6 @@ import {
   SegmentedControl,
   Select,
   Stack,
-  Table,
   Text,
   TextInput,
 } from '@mantine/core';
@@ -119,70 +118,57 @@ export function ProductsTab() {
         <Paper p="sm" withBorder radius="md" bg="#faf7f1" style={{ flex: '1 1 340px', minWidth: 0 }}>
           {products.isLoading && <Loader color="teal" />}
           {products.isSuccess && !rows.length && <Text c="#55625b">{t('app.empty')}</Text>}
-          <Table.ScrollContainer minWidth={320}>
-            <Table verticalSpacing="sm">
-              <Table.Tbody>
-                {rows.map((p) => (
-                  <Table.Tr key={p._id}>
-                    <Table.Td>
-                      <Text fw={600}>{p.name}</Text>
-                      <Text size="sm" c="#55625b">
-                        {[centerLabel(p.productionCenter), ...(p.modifierGroups ?? []).map((g) => g.name)].join(
-                          ' · ',
-                        )}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>
-                      {formatMoney(p.basePriceTiyns ?? p.priceTiyns)}
-                    </Table.Td>
-                    <Table.Td>
-                      <Select
-                        aria-label={`${t('admin.status')}: ${p.name}`}
-                        w={170}
-                        data={AVAILABILITY.map((value) => ({
-                          value,
-                          label: t(`availability.${value}`),
-                        }))}
-                        value={p.availability}
-                        allowDeselect={false}
-                        onChange={(v) =>
-                          v && setAvailability.mutate({ id: p._id, value: v as ProductAvailability })
-                        }
-                      />
-                      {p.availability === 'STOPPED' && p.stoppedBy === 'AUTO' && (
-                        <Text size="sm" c="#8a5a00">
-                          {t('menu.outOfStock')}
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td>
-                      <Group gap={6} justify="flex-end" wrap="nowrap">
-                        <ActionIcon
-                          variant="light"
-                          aria-label={`${t('app.edit')}: ${p.name}`}
-                          onClick={() => setDish(p)}
-                        >
-                          <IconEdit size={18} />
-                        </ActionIcon>
-                        <ActionIcon
-                          variant="light"
-                          color="red"
-                          aria-label={`${t('app.delete')}: ${p.name}`}
-                          onClick={() =>
-                            confirmDelete(t('menu.removeDish'), p.name, () =>
-                              removeDish.mutate(p._id),
-                            )
-                          }
-                        >
-                          <IconTrash size={18} />
-                        </ActionIcon>
-                      </Group>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+          {rows.map((p) => (
+            <Group key={p._id} justify="space-between" gap="sm" className="list-row">
+              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                <Text fw={600}>{p.name}</Text>
+                <Text size="sm" c="#55625b">
+                  {[
+                    formatMoney(p.basePriceTiyns ?? p.priceTiyns),
+                    centerLabel(p.productionCenter),
+                    ...(p.modifierGroups ?? []).map((g) => g.name),
+                  ].join(' · ')}
+                </Text>
+                {p.availability === 'STOPPED' && p.stoppedBy === 'AUTO' && (
+                  <Text size="sm" c="#874300">
+                    {t('menu.outOfStock')}
+                  </Text>
+                )}
+              </div>
+              <Group gap={6} wrap="nowrap">
+                <Select
+                  aria-label={`${t('admin.status')}: ${p.name}`}
+                  w={175}
+                  data={AVAILABILITY.map((value) => ({
+                    value,
+                    label: t(`availability.${value}`),
+                  }))}
+                  value={p.availability}
+                  allowDeselect={false}
+                  onChange={(v) =>
+                    v && setAvailability.mutate({ id: p._id, value: v as ProductAvailability })
+                  }
+                />
+                <ActionIcon
+                  variant="light"
+                  aria-label={`${t('app.edit')}: ${p.name}`}
+                  onClick={() => setDish(p)}
+                >
+                  <IconEdit size={18} />
+                </ActionIcon>
+                <ActionIcon
+                  variant="light"
+                  color="red"
+                  aria-label={`${t('app.delete')}: ${p.name}`}
+                  onClick={() =>
+                    confirmDelete(t('menu.removeDish'), p.name, () => removeDish.mutate(p._id))
+                  }
+                >
+                  <IconTrash size={18} />
+                </ActionIcon>
+              </Group>
+            </Group>
+          ))}
         </Paper>
       </Group>
 

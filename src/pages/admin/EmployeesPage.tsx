@@ -4,15 +4,14 @@ import {
   ActionIcon,
   Badge,
   Button,
+  Card,
   Checkbox,
   Group,
   Loader,
   Menu,
   Modal,
-  Paper,
   Select,
   Stack,
-  Table,
   Text,
   TextInput,
 } from '@mantine/core';
@@ -137,77 +136,59 @@ export function EmployeesPage() {
         </Button>
       }
     >
-      <Paper p="md" withBorder radius="md" bg="#faf7f1">
-        {users.isLoading && <Loader color="teal" />}
-        <Table.ScrollContainer minWidth={320}>
-          <Table highlightOnHover verticalSpacing="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>{t('auth.name')}</Table.Th>
-                <Table.Th>{t('employees.role')}</Table.Th>
-                <Table.Th>PIN</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {(users.data ?? []).map((employee) => (
-                <Table.Tr key={employee.id}>
-                  <Table.Td>
-                    <Text fw={600}>{employee.name}</Text>
-                    <Text size="sm" c="#55625b" style={{ overflowWrap: 'anywhere' }}>
-                      {employee.email}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>{roleName(employee.roleName)}</Table.Td>
-                  <Table.Td>
-                    <Badge
-                      color={employee.hasPin ? 'teal' : 'orange'}
+      {users.isLoading && <Loader color="teal" />}
+      {(users.data ?? []).map((employee) => (
+        <Card key={employee.id} withBorder radius="md" bg="#faf7f1" padding="sm">
+          <Group justify="space-between" wrap="nowrap">
+            <div style={{ minWidth: 0 }}>
+              <Text fw={700}>{employee.name}</Text>
+              <Text size="sm" c="#55625b" style={{ overflowWrap: 'anywhere' }}>
+                {roleName(employee.roleName)} · {employee.email}
+              </Text>
+            </div>
+            <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
+              <Badge
+                color={employee.hasPin ? 'teal' : 'orange'}
+                variant="light"
+                style={{ flexShrink: 0 }}
+              >
+                {t(employee.hasPin ? 'employees.pinSet' : 'employees.pinMissing')}
+              </Badge>
+              {employee.canManage && (
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <ActionIcon
                       variant="light"
-                      style={{ overflow: 'visible' }}
+                      aria-label={`${t('app.actions')}: ${employee.name}`}
                     >
-                      {t(employee.hasPin ? 'employees.pinSet' : 'employees.pinMissing')}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    {employee.canManage && (
-                      <Menu position="bottom-end" withinPortal>
-                        <Menu.Target>
-                          <ActionIcon
-                            variant="light"
-                            color="teal"
-                            aria-label={`${t('app.actions')}: ${employee.name}`}
-                          >
-                            <IconDots size={18} />
-                          </ActionIcon>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                          <Menu.Item onClick={() => openForm(employee)}>{t('app.edit')}</Menu.Item>
-                          <Menu.Item onClick={() => setPinFor(employee)}>
-                            {t('employees.newPin')}
-                          </Menu.Item>
-                          <Menu.Item onClick={() => newPassword.mutate(employee)}>
-                            {t('employees.newPassword')}
-                          </Menu.Item>
-                          <Menu.Item
-                            color="red"
-                            onClick={() =>
-                              confirmDelete(t('employees.dismiss'), employee.name, () =>
-                                archive.mutate(employee),
-                              )
-                            }
-                          >
-                            {t('employees.dismiss')}
-                          </Menu.Item>
-                        </Menu.Dropdown>
-                      </Menu>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Paper>
+                      <IconDots size={18} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item onClick={() => openForm(employee)}>{t('app.edit')}</Menu.Item>
+                    <Menu.Item onClick={() => setPinFor(employee)}>
+                      {t('employees.newPin')}
+                    </Menu.Item>
+                    <Menu.Item onClick={() => newPassword.mutate(employee)}>
+                      {t('employees.newPassword')}
+                    </Menu.Item>
+                    <Menu.Item
+                      color="red"
+                      onClick={() =>
+                        confirmDelete(t('employees.dismiss'), employee.name, () =>
+                          archive.mutate(employee),
+                        )
+                      }
+                    >
+                      {t('employees.dismiss')}
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              )}
+            </Group>
+          </Group>
+        </Card>
+      ))}
 
       <Modal
         opened={editing !== null}

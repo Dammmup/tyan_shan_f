@@ -86,7 +86,7 @@ export function PaidOrders() {
       ))}
       {hidden > 0 && (
         <Button block onClick={() => setLimit((n) => n + PAGE)}>
-          {t('app.showMore', { count: hidden })}
+          {t('app.showMore')}
         </Button>
       )}
       <RefundModal

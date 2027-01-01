@@ -96,7 +96,6 @@ export function CashierPage() {
   const shiftButton = shiftQuery.isSuccess && (
     <Button
       size="large"
-      type={shiftOpen ? 'default' : 'primary'}
       onClick={() => setDialog(shiftOpen ? 'close' : 'open')}
     >
       {t(shiftOpen ? 'cashier.closeShift' : 'cashier.openShift')}

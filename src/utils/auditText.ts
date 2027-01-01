@@ -72,8 +72,8 @@ export function auditDetails({ meta }: AuditLogEntry): string {
       if (!key.endsWith('Tiyns')) return [`× ${value}`];
       if (key === 'discrepancyTiyns') {
         if (!value) return [];
-        const label = t(value > 0 ? 'cashier.shortage' : 'cashier.surplus');
-        return [`${label} ${formatMoney(Math.abs(value))}`];
+        const amount = formatMoney(Math.abs(value));
+        return [t(value > 0 ? 'cashier.shortage' : 'cashier.surplus', { amount })];
       }
       return [formatMoney(value)];
     }

@@ -67,11 +67,11 @@
   },
   "center": {
     "COLD": "Cold station",
-    "KITCHEN": "Hot kitchen",
+    "KITCHEN": "Chinese / hot kitchen",
     "GRILL": "Grill",
     "DESSERT": "Desserts",
     "BAR": "Bar",
-    "OTHER": "Pre-checks and other"
+    "OTHER": "Receipts and pre-checks"
   },
   "tableStatus": {
     "FREE": "Free",
@@ -107,7 +107,7 @@
   "payment": {
     "CASH": "Cash",
     "CARD": "Card",
-    "QR": "Kaspi QR / mobile",
+    "QR": "QR",
     "SPLIT": "Split",
     "PREPAID": "Deposit",
     "amount": "Amount",
@@ -227,8 +227,8 @@
     "cashIn": "Cash in",
     "cashOut": "Cash out",
     "cashComment": "What for or from whom",
-    "shortage": "Short",
-    "surplus": "Over",
+    "shortage": "Short by {{amount}}",
+    "surplus": "Over by {{amount}}",
     "drawerMatches": "The drawer matches",
     "noShift": "The shift is not open",
     "longShift": "The shift has been open for almost a day. By law it may last 24 hours at most: close it and open a new one",
@@ -257,6 +257,7 @@
     "submit": "Return",
     "done": "{{amount}} returned",
     "returned": "Returned {{amount}}",
+    "inTwo": "That is more than one way of payment can give back. Make two smaller refunds",
     "nothingLeft": "Everything on this bill has been returned"
   },
   "fiscal": {
@@ -442,8 +443,8 @@
     "hint": "A PIN is for signing in quickly on a shared tablet.",
     "add": "Add an employee",
     "role": "Role",
-    "pinSet": "Set",
-    "pinMissing": "None",
+    "pinSet": "PIN set",
+    "pinMissing": "No PIN",
     "newPin": "New PIN",
     "newPassword": "New password",
     "passwordHint": "Give it to the person yourself. They can change it in their profile.",
@@ -580,6 +581,7 @@
     "pickShift": "Pick a shift",
     "qty": "Quantity",
     "orders": "Bills",
+    "paymentsCount": "Payments",
     "guests": "Guests",
     "avgCheck": "Average bill",
     "subtotal": "At menu prices",

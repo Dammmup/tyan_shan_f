@@ -201,7 +201,9 @@ function TableTile({ table, order, mine, now, onOpen }: TileProps) {
       <span>{label}</span>
       {order && (
         <>
-          <span className="table-tile-sum">{formatMoney(orderDueTiyns(order))}</span>
+          {orderDueTiyns(order) > 0 && (
+            <span className="table-tile-sum">{formatMoney(orderDueTiyns(order))}</span>
+          )}
           <Text ellipsis className="table-tile-note">
             {mine ? t('waiter.mine') : order.waiterName} · {formatElapsed(order.createdAt, now)}
           </Text>

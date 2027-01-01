@@ -17,7 +17,9 @@ function useDrawerVerdict() {
     if (gap === undefined || gap === null) return null;
     if (gap === 0) return { text: t('cashier.drawerMatches'), color: 'teal' };
     return {
-      text: `${t(gap > 0 ? 'cashier.shortage' : 'cashier.surplus')}: ${formatMoney(Math.abs(gap))}`,
+      text: t(gap > 0 ? 'cashier.shortage' : 'cashier.surplus', {
+        amount: formatMoney(Math.abs(gap)),
+      }),
       color: gap > 0 ? 'red' : 'orange',
     };
   };

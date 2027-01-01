@@ -333,7 +333,7 @@ function OpenOrder({ order }: { order: Order }) {
               disabled={!active.length}
               onClick={() => void openDialog('pay')}
             >
-              {t('payment.pay')}
+              {t('waiter.payAtTable')}
             </Button>
           )}
           <Button

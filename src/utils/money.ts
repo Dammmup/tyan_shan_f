@@ -2,19 +2,22 @@ import type { Tender } from '../types';
 
 export const TENDERS = ['CASH', 'CARD', 'QR'] as const satisfies readonly Tender[];
 
+/** A sum never breaks across two lines. */
+const NBSP = '\u00a0';
+
 /** Format integer tiyns as tenge display: 250000 → "2 500 ₸" */
 export function formatMoney(tiyns: number | null | undefined): string {
   const n = Number(tiyns);
   if (!Number.isFinite(n)) {
-    return '0 ₸';
+    return `0${NBSP}₸`;
   }
   const tenge = Math.trunc(n) / 100;
   const [intPart, fracPart = '00'] = tenge.toFixed(2).split('.');
-  const withSpaces = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const withSpaces = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
   if (fracPart === '00') {
-    return `${withSpaces} ₸`;
+    return `${withSpaces}${NBSP}₸`;
   }
-  return `${withSpaces},${fracPart} ₸`;
+  return `${withSpaces},${fracPart}${NBSP}₸`;
 }
 
 export function tengeToTiyns(tenge: number): number {

@@ -72,7 +72,9 @@ export function PaymentForm({ order, onPaid, confirm, blocked }: Props) {
       } else {
         message.success(
           payment?.fiscalReceiptNo
-            ? `${t('payment.paid')} · ${t('cashier.fiscalReceipt')} ${payment.fiscalReceiptNo}`
+            ? `${t('payment.paid')} · ${t(
+                payment.fiscalStatus === 'MOCK' ? 'fiscal.status.MOCK' : 'cashier.fiscalReceipt',
+              )} ${payment.fiscalReceiptNo}`
             : t('payment.paid'),
         );
       }
@@ -111,7 +113,7 @@ export function PaymentForm({ order, onPaid, confirm, blocked }: Props) {
           )}
         </Flex>
       ),
-      okText: t('payment.pay'),
+      okText: t(due > 0 ? 'payment.pay' : 'payment.closeBill'),
       cancelText: t('app.cancel'),
       onOk: () => pay.mutateAsync().catch(() => undefined),
     });
@@ -127,16 +129,18 @@ export function PaymentForm({ order, onPaid, confirm, blocked }: Props) {
       )}
       {blocked && <Alert type="warning" showIcon title={blocked} />}
 
-      <Segmented<PaymentMethod>
-        block
-        size="large"
-        value={method}
-        onChange={setMethod}
-        options={[...TENDERS, 'SPLIT' as const].map((value) => ({
-          value,
-          label: t(`payment.${value}`),
-        }))}
-      />
+      {due > 0 && (
+        <Segmented<PaymentMethod>
+          block
+          size="large"
+          value={method}
+          onChange={setMethod}
+          options={[...TENDERS, 'SPLIT' as const].map((value) => ({
+            value,
+            label: t(`payment.${value}`),
+          }))}
+        />
+      )}
 
       {method === 'CASH' && due > 0 && (
         <Flex vertical gap={10}>
@@ -192,14 +196,16 @@ export function PaymentForm({ order, onPaid, confirm, blocked }: Props) {
               </Button>
             </Flex>
           ))}
-          <Alert
-            type={unsplit === 0 ? 'success' : unsplit < 0 ? 'error' : 'info'}
-            title={
-              unsplit < 0
-                ? t('payment.tooMuch', { amount: formatMoney(-unsplit) })
-                : t('payment.left', { amount: formatMoney(unsplit) })
-            }
-          />
+          {unsplit !== 0 && (
+            <Alert
+              type={unsplit < 0 ? 'error' : 'info'}
+              title={
+                unsplit < 0
+                  ? t('payment.tooMuch', { amount: formatMoney(-unsplit) })
+                  : t('payment.left', { amount: formatMoney(unsplit) })
+              }
+            />
+          )}
         </Flex>
       )}
 

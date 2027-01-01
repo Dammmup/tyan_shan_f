@@ -55,6 +55,9 @@ export function RefundModal({ orderId, title, onClose }: Props) {
     : Math.min(left, picked.reduce((sum, i) => sum + shareOf(i, portions[i.itemId]), 0));
   const tenders = (data?.methods ?? []).filter((m) => m.amountTiyns > 0);
   const askMethod = !whole && tenders.length > 1 && amount < left;
+  const fits = tenders.filter((m) => m.amountTiyns >= amount);
+  // Something is always chosen on screen, so the same thing is chosen here.
+  const back = (fits.find((m) => m.method === method) ?? fits[0])?.method;
 
   const refund = useMutation({
     mutationFn: () =>
@@ -64,7 +67,7 @@ export function RefundModal({ orderId, title, onClose }: Props) {
           ? {}
           : {
               items: picked.map((i) => ({ itemId: i.itemId, quantity: portions[i.itemId] })),
-              method: askMethod ? method : undefined,
+              method: askMethod ? back : undefined,
             }),
       }),
     onSuccess: () => {
@@ -80,7 +83,7 @@ export function RefundModal({ orderId, title, onClose }: Props) {
       ),
   });
 
-  const ready = amount > 0 && reason.trim().length >= 3 && (!askMethod || Boolean(method));
+  const ready = amount > 0 && reason.trim().length >= 3 && (!askMethod || Boolean(back));
 
   return (
     <Modal
@@ -134,14 +137,16 @@ export function RefundModal({ orderId, title, onClose }: Props) {
                 </Flex>
               );
             })}
-          {askMethod && (
+          {askMethod && !back && <Alert type="warning" showIcon title={t('refund.inTwo')} />}
+          {askMethod && back && (
             <Segmented<Tender>
               block
               size="large"
-              value={method}
+              value={back}
               onChange={setMethod}
               options={tenders.map((m) => ({
                 value: m.method,
+                disabled: m.amountTiyns < amount,
                 label: `${t(`payment.${m.method}`)} (${formatMoney(m.amountTiyns)})`,
               }))}
             />

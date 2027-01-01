@@ -64,7 +64,7 @@ export function OpenOrdersList({ orders, selectedId, onSelect }: Props) {
                   .join(' · ')}
               </Text>
             </div>
-            <Text strong>{formatMoney(orderDueTiyns(order))}</Text>
+            <Text strong style={{ whiteSpace: 'nowrap' }}>{formatMoney(orderDueTiyns(order))}</Text>
           </Flex>
         </button>
       ))}

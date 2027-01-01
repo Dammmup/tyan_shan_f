@@ -590,3 +590,48 @@ h3.floor-page-title.floor-page-title,
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Two buttons of a dialog share the row on a phone instead of stepping down. */
+.ant-modal .ant-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ant-modal .ant-modal-footer > .ant-btn {
+  margin: 0;
+}
+@media (max-width: 575px) {
+  .ant-modal .ant-modal-footer > .ant-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* The library's own orange and red on pale tags are too faint for small print. */
+.ant-tag.ant-tag-orange,
+.ant-tag.ant-tag-gold {
+  color: #874300;
+}
+.ant-tag.ant-tag-red {
+  color: #a1121d;
+}
+
+/* The cross of a notice is hit with a thumb as well. */
+.ant-alert .ant-alert-close-icon {
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: -8px -8px -8px 4px;
+}
+
+/* Lines of a list in the back office: a dish, a counted product. */
+.list-row,
+.stock-row {
+  padding: 10px 4px;
+}
+.list-row + .list-row,
+.stock-row + .stock-row {
+  border-top: 1px solid #e0d8ca;
+}

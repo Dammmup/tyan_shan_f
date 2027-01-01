@@ -26,7 +26,10 @@ export function FiguresReport({ kind, scope }: { kind: FiguresKind; scope: Repor
   });
   const count: ReportColumn<ReportRow> = {
     key: 'count',
-    title: t(kind === 'products' ? 'report.qty' : 'report.orders'),
+    // A bill paid in two ways counts once for each, so these are not bills.
+    title: t(
+      { products: 'report.qty', payments: 'report.paymentsCount', waiters: 'report.orders' }[kind],
+    ),
     value: (r) => r.count,
     total: total?.count,
     kind: 'number',

@@ -27,6 +27,11 @@ function locale(): string {
   return LOCALES[i18n.language] ?? LOCALES.ru;
 }
 
+/** Dates in figures look the same in Kazakh and Russian: 02.01, 14:05. */
+function numericLocale(): string {
+  return i18n.language === 'en' ? LOCALES.en : LOCALES.ru;
+}
+
 function toDate(value?: string | Date | null): Date | null {
   if (!value) return null;
   const d = typeof value === 'string' || value instanceof Date ? new Date(value) : null;
@@ -36,7 +41,7 @@ function toDate(value?: string | Date | null): Date | null {
 export function formatDateTime(iso?: string | Date | null): string {
   const d = toDate(iso);
   if (!d) return '—';
-  return d.toLocaleString(locale(), {
+  return d.toLocaleString(numericLocale(), {
     day: '2-digit',
     month: '2-digit',
     // Only a date of another year needs its year spelled out.
@@ -50,7 +55,7 @@ export function formatDateTime(iso?: string | Date | null): string {
 export function formatTime(iso?: string | Date | null): string {
   const d = toDate(iso);
   if (!d) return '—';
-  return d.toLocaleTimeString(locale(), {
+  return d.toLocaleTimeString(numericLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     ...(displayTimezone ? { timeZone: displayTimezone } : {}),

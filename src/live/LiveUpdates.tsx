@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Button, notification } from 'antd';
+import { Button, Flex, notification } from 'antd';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ordersApi } from '../api/endpoints';
@@ -78,7 +78,7 @@ export function LiveUpdates() {
         title: t('waiter.dishesReady', { table: dish.tableName ?? '' }),
         description: dish.items.join(', '),
         actions: (
-          <Button.Group>
+          <Flex gap={8}>
             <Button
               onClick={() => {
                 close();
@@ -99,7 +99,7 @@ export function LiveUpdates() {
             >
               {t('waiter.served')}
             </Button>
-          </Button.Group>
+          </Flex>
         ),
       });
     },

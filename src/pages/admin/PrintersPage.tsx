@@ -114,8 +114,8 @@ export function PrintersPage() {
       {printers.data?.length === 0 && <Text c="#55625b">{t('printers.none')}</Text>}
       {(printers.data ?? []).map((printer) => (
         <Card key={printer._id} withBorder radius="md" bg="#faf7f1" padding="md">
-          <Group justify="space-between" wrap="nowrap">
-            <div style={{ minWidth: 0 }}>
+          <Group justify="space-between" gap="sm">
+            <div style={{ flex: '1 1 200px', minWidth: 0 }}>
               <Text fw={700}>{printer.name}</Text>
               <Text size="sm" c="#55625b">
                 {centerLabel(printer.productionCenter)} · {printer.ip}:{printer.port}

@@ -223,6 +223,8 @@ export function CashMoveModal({ open, onClose, type, shift }: CashProps) {
     <Modal
       open={open}
       title={t(type === 'CASH_IN' ? 'cashier.cashIn' : 'cashier.cashOut')}
+      okText={t(type === 'CASH_IN' ? 'cashier.cashIn' : 'cashier.cashOut')}
+      cancelText={t('app.cancel')}
       onCancel={onClose}
       onOk={() => save.mutate()}
       confirmLoading={save.isPending}
