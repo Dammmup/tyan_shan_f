@@ -1,7 +1,5 @@
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { restaurantsApi } from '../api/endpoints';
-import { useAuthStore } from '../stores/authStore';
+import { useRestaurant } from '../hooks/useRestaurant';
 import { setDisplayTimezone } from '../utils/time';
 
 /**
@@ -11,21 +9,9 @@ import { setDisplayTimezone } from '../utils/time';
  * different zone would print a check at 23:50 and file it under the next day.
  */
 export function RestaurantTimezoneSync() {
-  const user = useAuthStore((s) => s.user);
-  const restaurantId = useAuthStore((s) => s.restaurantId) || user?.restaurantId;
-
-  const { data } = useQuery({
-    queryKey: ['restaurants', 'list', 'timezone'],
-    queryFn: () => restaurantsApi.list(),
-    enabled: Boolean(user),
-    staleTime: 60 * 60 * 1000,
-  });
-
+  const timezone = useRestaurant()?.timezone;
   useEffect(() => {
-    if (!data?.length) return;
-    const mine = data.find((r) => r._id === restaurantId) ?? data[0];
-    setDisplayTimezone(mine?.timezone);
-  }, [data, restaurantId]);
-
+    if (timezone) setDisplayTimezone(timezone);
+  }, [timezone]);
   return null;
 }

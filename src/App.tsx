@@ -1,21 +1,30 @@
 import type { ReactNode } from 'react';
 import { App as AntApp, ConfigProvider } from 'antd';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import ruRU from 'antd/locale/ru_RU';
+import kkKZ from 'antd/locale/kk_KZ';
 import enUS from 'antd/locale/en_US';
 import { useTranslation } from 'react-i18next';
+import { queryClient } from './api/queryClient';
+import i18n from './i18n';
 import { AppRouter } from './routes';
 import { RestaurantTimezoneSync } from './components/RestaurantTimezoneSync';
+import { LiveUpdates } from './live/LiveUpdates';
 import { appTheme } from './theme';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-      staleTime: 10_000,
-    },
-  },
+const LOCALES = { ru: ruRU, kk: kkKZ, en: enUS };
+
+function antLocale(language: string) {
+  return LOCALES[language as keyof typeof LOCALES] ?? ruRU;
+}
+
+// Toasts and confirmations live outside the tree; give them the same look.
+ConfigProvider.config({
+  holderRender: (children) => (
+    <ConfigProvider theme={appTheme} locale={antLocale(i18n.language)}>
+      {children}
+    </ConfigProvider>
+  ),
 });
 
 /**
@@ -24,10 +33,9 @@ const queryClient = new QueryClient({
  * devices never download it.
  */
 function Providers({ children }: { children: ReactNode }) {
-  const { i18n } = useTranslation();
-  const locale = i18n.language === 'en' ? enUS : ruRU;
+  const { i18n: translation } = useTranslation();
   return (
-    <ConfigProvider theme={appTheme} locale={locale}>
+    <ConfigProvider theme={appTheme} locale={antLocale(translation.language)}>
       <AntApp>{children}</AntApp>
     </ConfigProvider>
   );
@@ -37,6 +45,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <Providers>
+        <LiveUpdates />
         <RestaurantTimezoneSync />
         <AppRouter />
       </Providers>

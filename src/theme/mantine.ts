@@ -1,5 +1,8 @@
 import { createTheme } from '@mantine/core';
 
+/** 42 px high with 16 px text: easy to hit, and phones do not zoom into it. */
+const FIELD = { defaultProps: { size: 'md' } };
+
 export const mantineTheme = createTheme({
   primaryColor: 'teal',
   fontFamily: 'Manrope, Segoe UI, sans-serif',
@@ -25,8 +28,18 @@ export const mantineTheme = createTheme({
   primaryShade: 5,
   components: {
     Button: {
-      defaultProps: { radius: 'md' },
+      defaultProps: { radius: 'md', size: 'md' },
     },
+    ActionIcon: { defaultProps: { size: 42 } },
+    TextInput: FIELD,
+    PasswordInput: FIELD,
+    NumberInput: FIELD,
+    Select: FIELD,
+    MultiSelect: FIELD,
+    Textarea: FIELD,
+    Checkbox: FIELD,
+    Switch: FIELD,
+    SegmentedControl: FIELD,
     Modal: {
       defaultProps: {
         centered: true,

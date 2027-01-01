@@ -1,3 +1,7 @@
+import type { Tender } from '../types';
+
+export const TENDERS = ['CASH', 'CARD', 'QR'] as const satisfies readonly Tender[];
+
 /** Format integer tiyns as tenge display: 250000 → "2 500 ₸" */
 export function formatMoney(tiyns: number | null | undefined): string {
   const n = Number(tiyns);
@@ -40,4 +44,3 @@ export function itemLineTotalTiyns(item: {
   if (item.totalTiyns != null) return Math.trunc(item.totalTiyns);
   return Math.trunc(item.priceSnapshot || 0) * Math.trunc(item.quantity || 1);
 }
-

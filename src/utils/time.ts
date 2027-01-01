@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 /** Format timestamps for staff UI. */
 
 /**
@@ -5,14 +7,24 @@
  * rendered in it too. Left to the browser, a device set to another zone would
  * show a check as belonging to a different day than the report it appears in.
  */
-let displayTimezone: string | undefined;
+const TIMEZONE_KEY = 'tyan-shan-timezone';
 
-export function setDisplayTimezone(timezone?: string | null): void {
-  displayTimezone = timezone || undefined;
+/** Remembered, so the first screen after a reload is right as well. */
+let displayTimezone: string | undefined = localStorage.getItem(TIMEZONE_KEY) || undefined;
+
+export function setDisplayTimezone(timezone: string): void {
+  displayTimezone = timezone;
+  localStorage.setItem(TIMEZONE_KEY, timezone);
 }
 
 export function getDisplayTimezone(): string | undefined {
   return displayTimezone;
+}
+
+const LOCALES: Record<string, string> = { ru: 'ru-RU', kk: 'kk-KZ', en: 'en-GB' };
+
+function locale(): string {
+  return LOCALES[i18n.language] ?? LOCALES.ru;
 }
 
 function toDate(value?: string | Date | null): Date | null {
@@ -24,9 +36,11 @@ function toDate(value?: string | Date | null): Date | null {
 export function formatDateTime(iso?: string | Date | null): string {
   const d = toDate(iso);
   if (!d) return '—';
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(locale(), {
     day: '2-digit',
     month: '2-digit',
+    // Only a date of another year needs its year spelled out.
+    ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
     hour: '2-digit',
     minute: '2-digit',
     ...(displayTimezone ? { timeZone: displayTimezone } : {}),
@@ -36,20 +50,39 @@ export function formatDateTime(iso?: string | Date | null): string {
 export function formatTime(iso?: string | Date | null): string {
   const d = toDate(iso);
   if (!d) return '—';
-  return d.toLocaleTimeString('ru-RU', {
+  return d.toLocaleTimeString(locale(), {
     hour: '2-digit',
     minute: '2-digit',
     ...(displayTimezone ? { timeZone: displayTimezone } : {}),
   });
 }
 
-export function formatElapsed(iso?: string | Date | null, now = Date.now()): string {
+/** «среда, 2 января 2027 г., 14:05», for the header. */
+export function formatLongDate(date: Date): string {
+  return new Intl.DateTimeFormat(locale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(displayTimezone ? { timeZone: displayTimezone } : {}),
+  }).format(date);
+}
+
+export function minutesSince(iso?: string | Date | null, now = Date.now()): number {
   const d = toDate(iso);
-  if (!d) return '';
-  const mins = Math.max(0, Math.floor((now - d.getTime()) / 60_000));
-  if (mins < 1) return 'только что';
-  if (mins < 60) return `${mins} мин`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m ? `${h} ч ${m} мин` : `${h} ч`;
+  return d ? Math.max(0, Math.floor((now - d.getTime()) / 60_000)) : 0;
+}
+
+export function formatElapsed(iso?: string | Date | null, now = Date.now()): string {
+  if (!toDate(iso)) return '';
+  const total = minutesSince(iso, now);
+  if (total < 1) return i18n.t('time.justNow');
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!hours) return i18n.t('time.minutes', { minutes });
+  return minutes
+    ? i18n.t('time.hoursMinutes', { hours, minutes })
+    : i18n.t('time.hours', { hours });
 }

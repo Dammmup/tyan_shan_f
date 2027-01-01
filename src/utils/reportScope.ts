@@ -1,4 +1,5 @@
 import type { ReportScopeParams } from '../api/endpoints';
+import { getDisplayTimezone } from './time';
 
 export type ScopeMode = 'day' | 'range' | 'shift';
 
@@ -10,11 +11,14 @@ export interface ReportScopeState {
   shiftId?: string;
 }
 
+/** Today in the cafe's timezone, whatever the clock of this device says. */
 export function todayIso(): string {
-  // Local date, not UTC: `toISOString` would roll back a day for UTC+5 mornings.
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: getDisplayTimezone(),
+  }).format(new Date());
 }
 
 export function defaultScopeState(): ReportScopeState {
