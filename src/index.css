@@ -635,3 +635,13 @@ h3.floor-page-title.floor-page-title,
 .stock-row + .stock-row {
   border-top: 1px solid #e0d8ca;
 }
+
+/* Yes and no of a small question, for a thumb; and its blue neighbour. */
+.ant-popconfirm .ant-popconfirm-buttons .ant-btn {
+  height: 40px;
+  padding: 0 18px;
+}
+.ant-tag.ant-tag-blue,
+.ant-tag.ant-tag-processing {
+  color: #0b4a9e;
+}
