@@ -1,14 +1,16 @@
-import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Spin } from 'antd';
 import { GuestOnly, ProtectedRoute } from '../components/ProtectedRoute';
 import { LoginPage } from '../pages/LoginPage';
+import { NoAccessPage } from '../pages/NoAccessPage';
 import { WaiterHallPage } from '../pages/waiter/WaiterHallPage';
 import { WaiterOrderPage } from '../pages/waiter/WaiterOrderPage';
 import { KitchenPage } from '../pages/kitchen/KitchenPage';
 import { CashierPage } from '../pages/cashier/CashierPage';
 import { useAuthStore } from '../stores/authStore';
-import { getHomePath } from '../utils/roles';
+import { homeFor } from '../utils/access';
+import { registerNavigate } from '../utils/navigation';
 
 /**
  * Staff screens load eagerly — a waiter opening a table should never wait on a
@@ -17,7 +19,7 @@ import { getHomePath } from '../utils/roles';
  */
 const AdminShell = lazy(() => import('../layouts/AdminShell'));
 const DashboardPage = lazy(() => import('../pages/admin/DashboardPage'));
-const HubMenuPage = lazy(() => import('../pages/admin/HubMenuPage'));
+const ReportsMenuPage = lazy(() => import('../pages/admin/ReportsMenuPage'));
 const ReportViewPage = lazy(() => import('../pages/admin/ReportViewPage'));
 const MenuPage = lazy(() => import('../pages/admin/MenuPage'));
 const HallsPage = lazy(() => import('../pages/admin/HallsPage'));
@@ -40,16 +42,23 @@ function Loading() {
 
 function HomeRedirect() {
   const user = useAuthStore((s) => s.user);
-  if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={getHomePath(user.role)} replace />;
+  return <Navigate to={homeFor(user)} replace />;
+}
+
+function NavigationBridge() {
+  const navigate = useNavigate();
+  useEffect(() => registerNavigate(navigate), [navigate]);
+  return null;
 }
 
 export function AppRouter() {
   return (
     <BrowserRouter>
+      <NavigationBridge />
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<HomeRedirect />} />
+          <Route path="/no-access" element={<NoAccessPage />} />
           <Route
             path="/login"
             element={
@@ -59,68 +68,31 @@ export function AppRouter() {
             }
           />
 
-          <Route
-            path="/waiter"
-            element={
-              <ProtectedRoute roles={['WAITER', 'SENIOR_WAITER', 'OWNER', 'ADMIN', 'MANAGER']}>
-                <WaiterHallPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/waiter/orders/:orderId"
-            element={
-              <ProtectedRoute roles={['WAITER', 'SENIOR_WAITER', 'OWNER', 'ADMIN', 'MANAGER']}>
-                <WaiterOrderPage />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/kitchen"
-            element={
-              <ProtectedRoute roles={['KITCHEN', 'BAR', 'OWNER', 'ADMIN', 'MANAGER']}>
-                <KitchenPage />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/cashier"
-            element={
-              <ProtectedRoute roles={['CASHIER', 'OWNER', 'ADMIN', 'MANAGER']}>
-                <CashierPage />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute roles={['OWNER', 'ADMIN', 'MANAGER']}>
-                <AdminShell />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<DashboardPage />} />
-            <Route path="hub/:menuId" element={<HubMenuPage />} />
-            <Route path="reports/view/:reportId" element={<ReportViewPage />} />
-            <Route path="floor" element={<WaiterHallPage />} />
-            <Route path="floor/orders/:orderId" element={<WaiterOrderPage />} />
-            <Route path="pos" element={<CashierPage />} />
-            <Route path="kitchen-view" element={<KitchenPage />} />
-            <Route path="menu" element={<MenuPage />} />
-            <Route path="halls" element={<HallsPage />} />
-            <Route path="employees" element={<EmployeesPage />} />
-            <Route path="roles" element={<RolesPage />} />
-            <Route path="printers" element={<PrintersPage />} />
-            <Route path="discounts" element={<DiscountsPage />} />
-            <Route path="stock" element={<StockPage />} />
-            {/* Single report screen; /admin/reports keeps working as an entry point. */}
-            <Route path="reports" element={<Navigate to="/admin/hub/view-reports" replace />} />
-            <Route path="print-jobs" element={<PrintJobsPage />} />
-            <Route path="audit" element={<AuditPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+          {/* One guard for everything: it goes by the address being opened. */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/waiter" element={<WaiterHallPage />} />
+            <Route path="/waiter/orders/:orderId" element={<WaiterOrderPage />} />
+            <Route path="/kitchen" element={<KitchenPage />} />
+            <Route path="/cashier" element={<CashierPage />} />
+            <Route path="/admin" element={<AdminShell />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="reports" element={<ReportsMenuPage />} />
+              <Route path="reports/view/:reportId" element={<ReportViewPage />} />
+              <Route path="floor" element={<WaiterHallPage />} />
+              <Route path="floor/orders/:orderId" element={<WaiterOrderPage />} />
+              <Route path="pos" element={<CashierPage />} />
+              <Route path="kitchen-view" element={<KitchenPage />} />
+              <Route path="menu" element={<MenuPage />} />
+              <Route path="halls" element={<HallsPage />} />
+              <Route path="employees" element={<EmployeesPage />} />
+              <Route path="roles" element={<RolesPage />} />
+              <Route path="printers" element={<PrintersPage />} />
+              <Route path="print-jobs" element={<PrintJobsPage />} />
+              <Route path="discounts" element={<DiscountsPage />} />
+              <Route path="stock" element={<StockPage />} />
+              <Route path="audit" element={<AuditPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<HomeRedirect />} />

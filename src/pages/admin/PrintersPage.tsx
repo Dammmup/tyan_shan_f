@@ -1,31 +1,32 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ActionIcon,
   Badge,
   Button,
+  Card,
   Group,
+  Loader,
   Modal,
   NumberInput,
-  Paper,
   Select,
   Stack,
   Switch,
-  Table,
   Text,
   TextInput,
+  Title,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { modals } from '@mantine/modals';
-import { notifications } from '@mantine/notifications';
-import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { printersApi } from '../../api/endpoints';
 import { AdminPageFrame } from '../../components/AdminPageFrame';
+import { SecretModal, type Secret } from '../../components/SecretModal';
 import type { Printer, ProductionCenter } from '../../types';
-import { ALL_CENTERS, centerLabel } from '../../utils/centers';
+import { confirmDelete, showDone, showError } from '../../utils/adminNotice';
+import { centerLabel, centerOptions } from '../../utils/centers';
+import { formatDateTime } from '../../utils/time';
 
-type FormValues = {
+type Fields = {
   name: string;
   ip: string;
   port: number;
@@ -33,186 +34,243 @@ type FormValues = {
   isActive: boolean;
 };
 
+const EMPTY: Fields = {
+  name: '',
+  ip: '',
+  port: 9100,
+  productionCenter: 'KITCHEN',
+  isActive: true,
+};
+
 export function PrintersPage() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['printers'], queryFn: printersApi.list });
-  const [opened, setOpened] = useState(false);
-  const [editing, setEditing] = useState<Printer | null>(null);
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<Printer | 'new' | null>(null);
+  const printers = useQuery({ queryKey: ['printer', 'list'], queryFn: printersApi.list });
+  const status = useQuery({ queryKey: ['printer', 'status'], queryFn: printersApi.status });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['printer'] });
 
-  const form = useForm<FormValues>({
-    initialValues: {
-      name: '',
-      ip: '127.0.0.1',
-      port: 9100,
-      productionCenter: 'KITCHEN',
-      isActive: true,
-    },
+  const form = useForm<Fields>({
+    initialValues: EMPTY,
     validate: {
       name: (v) => (v.trim() ? null : t('auth.required')),
       ip: (v) => (v.trim() ? null : t('auth.required')),
       port: (v) => (v > 0 ? null : t('auth.required')),
-      productionCenter: (v) => (v ? null : t('auth.required')),
     },
   });
+  const openForm = (printer: Printer | 'new') => {
+    form.setValues(
+      printer === 'new'
+        ? EMPTY
+        : {
+            name: printer.name,
+            ip: printer.ip,
+            port: printer.port,
+            productionCenter: printer.productionCenter ?? 'KITCHEN',
+            isActive: printer.isActive !== false,
+          },
+    );
+    form.clearErrors();
+    setEditing(printer);
+  };
 
-  const saveMutation = useMutation({
-    mutationFn: async (values: FormValues) => {
-      const body = {
-        name: values.name.trim(),
-        ip: values.ip.trim(),
-        port: values.port,
-        productionCenter: values.productionCenter,
-        isActive: values.isActive,
-      };
-      if (editing) return printersApi.update(editing._id, body);
-      return printersApi.create(body);
+  const save = useMutation({
+    mutationFn: (values: Fields) => {
+      const body = { ...values, name: values.name.trim(), ip: values.ip.trim() };
+      return editing && editing !== 'new'
+        ? printersApi.update(editing._id, body)
+        : printersApi.create(body);
     },
-    onSuccess: async () => {
-      notifications.show({ color: 'teal', message: t('app.success') });
-      setOpened(false);
+    onSuccess: () => {
+      showDone();
       setEditing(null);
-      form.reset();
-      await qc.invalidateQueries({ queryKey: ['printers'] });
     },
-    onError: () => notifications.show({ color: 'red', message: t('app.error') }),
+    onError: showError,
+    onSettled: refresh,
   });
-
-  const removeMutation = useMutation({
+  const remove = useMutation({
     mutationFn: (id: string) => printersApi.remove(id),
-    onSuccess: async () => {
-      notifications.show({ color: 'teal', message: t('app.success') });
-      await qc.invalidateQueries({ queryKey: ['printers'] });
-    },
-    onError: () => notifications.show({ color: 'red', message: t('app.error') }),
+    onSuccess: () => showDone(),
+    onError: showError,
+    onSettled: refresh,
   });
-
-  const openCreate = () => {
-    setEditing(null);
-    form.setValues({
-      name: '',
-      ip: '127.0.0.1',
-      port: 9100,
-      productionCenter: 'KITCHEN',
-      isActive: true,
-    });
-    setOpened(true);
-  };
-
-  const openEdit = (p: Printer) => {
-    setEditing(p);
-    form.setValues({
-      name: p.name,
-      ip: p.ip || '127.0.0.1',
-      port: p.port || 9100,
-      productionCenter: (p.productionCenter || 'KITCHEN') as ProductionCenter,
-      isActive: p.isActive !== false,
-    });
-    setOpened(true);
-  };
 
   return (
     <AdminPageFrame
       title={t('admin.printers')}
-      hint={t('admin.onePrinterHint')}
+      hint={t('printers.hint')}
       actions={
-        <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
-          {t('app.create')}
+        <Button leftSection={<IconPlus size={16} />} onClick={() => openForm('new')}>
+          {t('printers.add')}
         </Button>
       }
     >
-      <Paper p="md" withBorder radius="md" bg="rgba(250,247,241,0.9)">
-        <Table.ScrollContainer minWidth={720}>
-          <Table highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Имя</Table.Th>
-                <Table.Th>Цех</Table.Th>
-                <Table.Th>IP</Table.Th>
-                <Table.Th>Port</Table.Th>
-                <Table.Th>Статус</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {(data || []).map((p) => (
-                <Table.Tr key={p._id}>
-                  <Table.Td>
-                    <Text fw={600}>{p.name}</Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Badge variant="light">{centerLabel(p.productionCenter)}</Badge>
-                  </Table.Td>
-                  <Table.Td>{p.ip}</Table.Td>
-                  <Table.Td>{p.port}</Table.Td>
-                  <Table.Td>
-                    <Badge color={p.isActive === false ? 'gray' : 'teal'} variant="light">
-                      {p.isActive === false ? 'OFF' : 'ON'}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    <Group gap={6} justify="flex-end">
-                      <ActionIcon variant="subtle" color="teal" onClick={() => openEdit(p)}>
-                        <IconEdit size={16} />
-                      </ActionIcon>
-                      <ActionIcon
-                        variant="subtle"
-                        color="red"
-                        onClick={() =>
-                          modals.openConfirmModal({
-                            title: t('admin.printers'),
-                            children: <Text size="sm">{p.name}</Text>,
-                            labels: { confirm: t('app.delete'), cancel: t('app.cancel') },
-                            confirmProps: { color: 'red' },
-                            onConfirm: () => removeMutation.mutate(p._id),
-                          })
-                        }
-                      >
-                        <IconTrash size={16} />
-                      </ActionIcon>
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-              {!isLoading && !(data || []).length && (
-                <Table.Tr>
-                  <Table.Td colSpan={6}>
-                    <Text c="dimmed">{t('app.empty')}</Text>
-                  </Table.Td>
-                </Table.Tr>
+      {status.data && (
+        <Badge size="lg" color={status.data.online ? 'teal' : 'red'} variant="light">
+          {t(status.data.online ? 'printers.online' : 'printers.offline')}
+        </Badge>
+      )}
+      {printers.isLoading && <Loader color="teal" />}
+      {printers.data?.length === 0 && <Text c="#55625b">{t('printers.none')}</Text>}
+      {(printers.data ?? []).map((printer) => (
+        <Card key={printer._id} withBorder radius="md" bg="#faf7f1" padding="md">
+          <Group justify="space-between" wrap="nowrap">
+            <div style={{ minWidth: 0 }}>
+              <Text fw={700}>{printer.name}</Text>
+              <Text size="sm" c="#55625b">
+                {centerLabel(printer.productionCenter)} · {printer.ip}:{printer.port}
+              </Text>
+              {printer.isActive === false && (
+                <Badge color="gray" variant="light">
+                  {t('app.off')}
+                </Badge>
               )}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Paper>
+            </div>
+            <Group gap={8} wrap="nowrap">
+              <Button variant="light" onClick={() => openForm(printer)}>
+                {t('app.edit')}
+              </Button>
+              <Button
+                variant="light"
+                color="red"
+                onClick={() =>
+                  confirmDelete(t('printers.remove'), printer.name, () =>
+                    remove.mutate(printer._id),
+                  )
+                }
+              >
+                {t('app.delete')}
+              </Button>
+            </Group>
+          </Group>
+        </Card>
+      ))}
+
+      <PrintingComputers />
 
       <Modal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        title={editing ? t('app.edit') : t('app.create')}
+        opened={editing !== null}
+        onClose={() => setEditing(null)}
+        title={t(editing === 'new' ? 'printers.add' : 'app.edit')}
       >
-        <form onSubmit={form.onSubmit((v) => saveMutation.mutate(v))}>
+        <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
           <Stack>
-            <TextInput label="Имя" placeholder="Холодный цех" {...form.getInputProps('name')} />
+            <TextInput label={t('app.title')} {...form.getInputProps('name')} />
             <Select
-              label="Цех"
-              data={ALL_CENTERS.map((c) => ({ value: c, label: centerLabel(c) }))}
+              label={t('menu.center')}
+              description={t('printers.centerHint')}
+              data={centerOptions()}
+              allowDeselect={false}
               {...form.getInputProps('productionCenter')}
             />
-            <TextInput label="IP" {...form.getInputProps('ip')} />
-            <NumberInput label="Port" min={1} max={65535} {...form.getInputProps('port')} />
-            <Switch
-              label="Активен"
-              checked={form.values.isActive}
-              onChange={(e) => form.setFieldValue('isActive', e.currentTarget.checked)}
+            <TextInput
+              label={t('printers.address')}
+              placeholder="192.168.1.50"
+              {...form.getInputProps('ip')}
             />
-            <Button type="submit" loading={saveMutation.isPending}>
+            <NumberInput
+              label={t('printers.port')}
+              min={1}
+              max={65535}
+              allowDecimal={false}
+              {...form.getInputProps('port')}
+            />
+            <Switch
+              label={t('printers.active')}
+              {...form.getInputProps('isActive', { type: 'checkbox' })}
+            />
+            <Button type="submit" loading={save.isPending}>
               {t('app.save')}
             </Button>
           </Stack>
         </form>
       </Modal>
     </AdminPageFrame>
+  );
+}
+
+/** The programs that stand next to the printers, each with a key of its own. */
+function PrintingComputers() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [secret, setSecret] = useState<Secret | null>(null);
+  const agents = useQuery({ queryKey: ['printer', 'agents'], queryFn: printersApi.agents });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['printer'] });
+
+  const create = useMutation({
+    mutationFn: () => printersApi.createAgent(name.trim()),
+    onSuccess: (agent) => {
+      setName('');
+      setSecret({
+        title: `${t('printers.key')} · ${agent.deviceName}`,
+        value: agent.token ?? '',
+        hint: t('printers.keyHint'),
+      });
+    },
+    onError: showError,
+    onSettled: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => printersApi.removeAgent(id),
+    onSuccess: () => showDone(),
+    onError: showError,
+    onSettled: refresh,
+  });
+
+  return (
+    <Card withBorder radius="md" bg="#faf7f1" padding="md">
+      <Stack gap="sm">
+        <div>
+          <Title order={4}>{t('printers.computers')}</Title>
+          <Text size="sm" c="#55625b">
+            {t('printers.computersHint')}
+          </Text>
+        </div>
+        {(agents.data ?? []).map((agent) => (
+          <Group key={agent._id} justify="space-between" wrap="nowrap">
+            <div>
+              <Text fw={600}>{agent.deviceName}</Text>
+              <Text size="sm" c="#55625b">
+                {agent.lastSeenAt
+                  ? t('printers.lastSeen', { time: formatDateTime(agent.lastSeenAt) })
+                  : t('printers.neverSeen')}
+              </Text>
+            </div>
+            <Button
+              variant="light"
+              color="red"
+              onClick={() =>
+                confirmDelete(t('printers.revoke'), agent.deviceName, () =>
+                  remove.mutate(agent._id),
+                )
+              }
+            >
+              {t('app.delete')}
+            </Button>
+          </Group>
+        ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate();
+          }}
+        >
+          <Group align="flex-end" wrap="nowrap">
+            <TextInput
+              style={{ flex: 1 }}
+              label={t('printers.computerName')}
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
+            />
+            <Button type="submit" disabled={!name.trim()} loading={create.isPending}>
+              {t('printers.makeKey')}
+            </Button>
+          </Group>
+        </form>
+      </Stack>
+      <SecretModal secret={secret} onClose={() => setSecret(null)} />
+    </Card>
   );
 }
 // Default export so the router can code-split this screen.

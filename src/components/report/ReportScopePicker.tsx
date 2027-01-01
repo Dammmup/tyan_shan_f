@@ -1,8 +1,8 @@
 import { Group, SegmentedControl, Select, Stack, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { Shift } from '../types';
-import { todayIso, type ReportScopeState, type ScopeMode } from '../utils/reportScope';
-import { formatDateTime } from '../utils/time';
+import type { Shift } from '../../types';
+import { todayIso, type ReportScopeState, type ScopeMode } from '../../utils/reportScope';
+import { formatDateTime } from '../../utils/time';
 
 /**
  * One scope control for every report.
@@ -27,7 +27,6 @@ export function ReportScopePicker({
     <Stack gap="xs" w="100%">
       <SegmentedControl
         fullWidth
-        size="sm"
         value={value.mode}
         onChange={(mode) => onChange({ ...value, mode: mode as ScopeMode })}
         data={[
@@ -40,7 +39,7 @@ export function ReportScopePicker({
       {value.mode === 'day' && (
         <TextInput
           type="date"
-          size="md"
+          aria-label={t('report.periodDay')}
           max={max}
           value={value.day}
           onChange={(e) => onChange({ ...value, day: e.currentTarget.value })}
@@ -51,16 +50,14 @@ export function ReportScopePicker({
         <Group gap="xs" grow wrap="wrap">
           <TextInput
             type="date"
-            size="md"
-            max={value.to || max}
+              max={value.to || max}
             label={t('report.from')}
             value={value.from}
             onChange={(e) => onChange({ ...value, from: e.currentTarget.value })}
           />
           <TextInput
             type="date"
-            size="md"
-            min={value.from}
+              min={value.from}
             max={max}
             label={t('report.to')}
             value={value.to}
@@ -71,8 +68,7 @@ export function ReportScopePicker({
 
       {value.mode === 'shift' && (
         <Select
-          size="md"
-          searchable
+          aria-label={t('report.pickShift')}
           placeholder={t('report.pickShift')}
           value={value.shiftId ?? null}
           onChange={(shiftId) => onChange({ ...value, shiftId: shiftId ?? undefined })}
@@ -80,7 +76,7 @@ export function ReportScopePicker({
           data={(shifts || []).map((s) => ({
             value: s._id,
             label: `${formatDateTime(s.openedAt)} · ${
-              s.status === 'OPEN' ? '●' : '—'
+              s.status === 'OPEN' ? t('cashier.shiftIsOpen') : formatDateTime(s.closedAt)
             }`,
           }))}
         />

@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActionIcon,
   Badge,
   Button,
+  Checkbox,
   Group,
+  Loader,
+  Menu,
   Modal,
   Paper,
-  PasswordInput,
   Select,
   Stack,
   Table,
@@ -15,226 +17,190 @@ import {
   TextInput,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { modals } from '@mantine/modals';
-import { notifications } from '@mantine/notifications';
-import { IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconDots, IconPlus } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { rolesApi, usersApi } from '../../api/endpoints';
 import { AdminPageFrame } from '../../components/AdminPageFrame';
+import { SecretModal, type Secret } from '../../components/SecretModal';
 import type { Employee } from '../../types';
+import { confirmDelete, showDone, showError } from '../../utils/adminNotice';
+import { randomPassword } from '../../utils/randomPassword';
 
-type EmpForm = {
-  name: string;
-  email: string;
-  password: string;
-  roleId: string;
-  pin: string;
-};
+type Fields = { name: string; email: string; password: string; roleId: string; withPin: boolean };
 
-function empId(emp: Employee) {
-  return emp.id || emp._id || '';
-}
+const EMPTY: Fields = { name: '', email: '', password: '', roleId: '', withPin: true };
+const MIN_PASSWORD = 8;
 
 export function EmployeesPage() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [opened, setOpened] = useState(false);
-  const [editing, setEditing] = useState<Employee | null>(null);
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<Employee | 'new' | null>(null);
+  const [pinFor, setPinFor] = useState<Employee | null>(null);
+  const [secret, setSecret] = useState<Secret | null>(null);
 
-  const usersQuery = useQuery({ queryKey: ['users'], queryFn: usersApi.list });
-  const rolesQuery = useQuery({ queryKey: ['roles'], queryFn: rolesApi.list });
+  const users = useQuery({ queryKey: ['users'], queryFn: usersApi.list });
+  const roles = useQuery({ queryKey: ['roles'], queryFn: rolesApi.list });
+  const roleName = (name?: string) => (name ? t(`roles.${name}`, { defaultValue: name }) : '—');
+  const roleOptions = (roles.data ?? [])
+    .filter((r) => r.assignable)
+    .map((r) => ({ value: r._id, label: roleName(r.name) }));
 
-  const form = useForm<EmpForm>({
-    initialValues: { name: '', email: '', password: '', roleId: '', pin: '' },
+  const isNew = editing === 'new';
+  const form = useForm<Fields>({
+    initialValues: EMPTY,
     validate: {
       name: (v) => (v.trim() ? null : t('auth.required')),
-      email: (v) => {
-        if (editing) return null;
-        if (!v.trim()) return t('auth.required');
-        return /^\S+@\S+\.\S+$/.test(v) ? null : 'email must be an email';
-      },
-      password: (v) => (editing || v.length >= 6 ? null : t('auth.required')),
+      email: (v) => (/^\S+@\S+\.\S+$/.test(v.trim()) ? null : t('employees.emailWrong')),
+      password: (v) => (!isNew || v.length >= MIN_PASSWORD ? null : t('auth.passwordShort')),
       roleId: (v) => (v ? null : t('auth.required')),
-      pin: (v) => (!v || v.length >= 4 ? null : 'PIN минимум 4 цифры'),
     },
   });
 
-  const roleOptions = useMemo(
-    () =>
-      (rolesQuery.data || []).map((r) => ({
-        value: String((r as { _id?: string; id?: string })._id || (r as { id?: string }).id || ''),
-        label: r.name,
-      })).filter((r) => r.value),
-    [rolesQuery.data],
-  );
+  const openForm = (employee: Employee | 'new') => {
+    form.setValues(
+      employee === 'new'
+        ? { ...EMPTY, password: randomPassword() }
+        : {
+            ...EMPTY,
+            name: employee.name,
+            email: employee.email ?? '',
+            roleId: employee.roleId,
+          },
+    );
+    form.clearErrors();
+    setEditing(employee);
+  };
 
-  const roleNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const r of rolesQuery.data || []) {
-      const id = String((r as { _id?: string; id?: string })._id || (r as { id?: string }).id || '');
-      if (id) map.set(id, r.name);
-    }
-    return map;
-  }, [rolesQuery.data]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] });
 
-  const employees = useMemo(() => {
-    return (usersQuery.data || []).map((emp) => ({
-      ...emp,
-      id: empId(emp),
-      displayName: emp.name || emp.email || empId(emp) || '—',
-      displayRole:
-        emp.roleName ||
-        roleNameById.get(String(emp.roleId)) ||
-        t(`roles.${emp.roleId}`, { defaultValue: '—' }),
-    }));
-  }, [usersQuery.data, roleNameById, t]);
-
-  const saveMutation = useMutation({
-    mutationFn: async (values: EmpForm) => {
-      if (editing) {
-        const id = empId(editing);
-        await usersApi.update(id, { name: values.name.trim(), roleId: values.roleId });
-        if (values.pin.trim()) {
-          await usersApi.setPin(id, values.pin.trim());
-        }
-        return;
-      }
-      const created = await usersApi.create({
+  const save = useMutation({
+    mutationFn: async (values: Fields) => {
+      const body = {
         name: values.name.trim(),
         email: values.email.trim().toLowerCase(),
-        password: values.password,
         roleId: values.roleId,
-      });
-      const id = empId(created);
-      if (id && values.pin.trim()) {
-        await usersApi.setPin(id, values.pin.trim());
+      };
+      if (editing && editing !== 'new') {
+        await usersApi.update(editing.id, body);
+        return null;
       }
+      const created = await usersApi.create({ ...body, password: values.password });
+      const pin = values.withPin ? (await usersApi.setPin(created.id)).generatedPin : undefined;
+      return { ...body, password: values.password, pin };
     },
-    onSuccess: async () => {
-      notifications.show({ color: 'teal', message: t('app.success') });
-      setOpened(false);
+    onSuccess: (created) => {
       setEditing(null);
-      form.reset();
-      await qc.invalidateQueries({ queryKey: ['users'] });
-    },
-    onError: (err: unknown) => {
-      const msg =
-        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
-          ?.message || t('app.error');
-      notifications.show({
-        color: 'red',
-        message: Array.isArray(msg) ? msg.join(', ') : String(msg),
+      if (!created) {
+        showDone();
+        return;
+      }
+      setSecret({
+        title: created.name,
+        value: [
+          `${t('auth.email')}: ${created.email}`,
+          `${t('auth.password')}: ${created.password}`,
+          created.pin ? `PIN: ${created.pin}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
       });
     },
+    onError: showError,
+    onSettled: refresh,
   });
 
-  const archiveMutation = useMutation({
-    mutationFn: (id: string) => usersApi.archive(id),
-    onSuccess: async () => {
-      notifications.show({ color: 'teal', message: t('app.success') });
-      await qc.invalidateQueries({ queryKey: ['users'] });
-    },
-    onError: () => notifications.show({ color: 'red', message: t('app.error') }),
+  const newPassword = useMutation({
+    mutationFn: (employee: Employee) => usersApi.setPassword(employee.id),
+    onSuccess: ({ generatedPassword }, employee) =>
+      setSecret({
+        title: `${t('employees.newPassword')} · ${employee.name}`,
+        value: generatedPassword ?? '',
+        hint: t('employees.passwordHint'),
+      }),
+    onError: showError,
   });
 
-  const openCreate = () => {
-    setEditing(null);
-    form.setValues({
-      name: '',
-      email: '',
-      password: '',
-      roleId: roleOptions[0]?.value || '',
-      pin: '',
-    });
-    setOpened(true);
-  };
-
-  const openEdit = (emp: Employee) => {
-    setEditing(emp);
-    form.setValues({
-      name: emp.name || '',
-      email: emp.email || '',
-      password: '',
-      roleId: String(emp.roleId || ''),
-      pin: '',
-    });
-    setOpened(true);
-  };
-
-  const confirmArchive = (emp: Employee & { displayName: string }) => {
-    modals.openConfirmModal({
-      title: t('admin.employees'),
-      children: <Text size="sm">{emp.displayName}</Text>,
-      labels: { confirm: t('app.delete'), cancel: t('app.cancel') },
-      confirmProps: { color: 'red' },
-      onConfirm: () => archiveMutation.mutate(empId(emp)),
-    });
-  };
+  const archive = useMutation({
+    mutationFn: (employee: Employee) => usersApi.archive(employee.id),
+    onSuccess: () => showDone(),
+    onError: showError,
+    onSettled: refresh,
+  });
 
   return (
     <AdminPageFrame
       title={t('admin.employees')}
+      hint={t('employees.hint')}
       actions={
-        <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
-          {t('app.create')}
+        <Button leftSection={<IconPlus size={16} />} onClick={() => openForm('new')}>
+          {t('employees.add')}
         </Button>
       }
     >
       <Paper p="md" withBorder radius="md" bg="#faf7f1">
+        {users.isLoading && <Loader color="teal" />}
         <Table.ScrollContainer minWidth={320}>
           <Table highlightOnHover verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Имя</Table.Th>
-                <Table.Th>{t('admin.roles')}</Table.Th>
-                <Table.Th>Статус</Table.Th>
+                <Table.Th>{t('auth.name')}</Table.Th>
+                <Table.Th>{t('employees.role')}</Table.Th>
                 <Table.Th>PIN</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {employees.map((emp) => (
-                <Table.Tr key={emp.id}>
+              {(users.data ?? []).map((employee) => (
+                <Table.Tr key={employee.id}>
                   <Table.Td>
-                    <Text fw={600}>{emp.displayName}</Text>
-                    <Text size="xs" c="dimmed">
-                      {emp.email || '—'}
+                    <Text fw={600}>{employee.name}</Text>
+                    <Text size="sm" c="#55625b" style={{ overflowWrap: 'anywhere' }}>
+                      {employee.email}
                     </Text>
                   </Table.Td>
-                  <Table.Td>{emp.displayRole}</Table.Td>
+                  <Table.Td>{roleName(employee.roleName)}</Table.Td>
                   <Table.Td>
-                    <Badge color={emp.status === 'ACTIVE' ? 'teal' : 'gray'} variant="light">
-                      {emp.status || '—'}
+                    <Badge
+                      color={employee.hasPin ? 'teal' : 'orange'}
+                      variant="light"
+                      style={{ overflow: 'visible' }}
+                    >
+                      {t(employee.hasPin ? 'employees.pinSet' : 'employees.pinMissing')}
                     </Badge>
                   </Table.Td>
-                  <Table.Td>
-                    {emp.pinCode ? (
-                      <Text fw={700} ff="monospace" size="lg" style={{ letterSpacing: 2 }}>
-                        {emp.pinCode}
-                      </Text>
-                    ) : emp.hasPin ? (
-                      <Badge color="gray" variant="light">
-                        {t('admin.pinHidden')}
-                      </Badge>
-                    ) : (
-                      <Badge color="orange" variant="light">
-                        {t('admin.pinMissing')}
-                      </Badge>
+                  <Table.Td ta="right">
+                    {employee.canManage && (
+                      <Menu position="bottom-end" withinPortal>
+                        <Menu.Target>
+                          <ActionIcon
+                            variant="light"
+                            color="teal"
+                            aria-label={`${t('app.actions')}: ${employee.name}`}
+                          >
+                            <IconDots size={18} />
+                          </ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <Menu.Item onClick={() => openForm(employee)}>{t('app.edit')}</Menu.Item>
+                          <Menu.Item onClick={() => setPinFor(employee)}>
+                            {t('employees.newPin')}
+                          </Menu.Item>
+                          <Menu.Item onClick={() => newPassword.mutate(employee)}>
+                            {t('employees.newPassword')}
+                          </Menu.Item>
+                          <Menu.Item
+                            color="red"
+                            onClick={() =>
+                              confirmDelete(t('employees.dismiss'), employee.name, () =>
+                                archive.mutate(employee),
+                              )
+                            }
+                          >
+                            {t('employees.dismiss')}
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
                     )}
-                  </Table.Td>
-                  <Table.Td>
-                    <Group gap={6} justify="flex-end">
-                      <ActionIcon variant="subtle" color="teal" onClick={() => openEdit(emp)}>
-                        <IconEdit size={16} />
-                      </ActionIcon>
-                      <ActionIcon
-                        variant="subtle"
-                        color="red"
-                        onClick={() => confirmArchive(emp)}
-                      >
-                        <IconTrash size={16} />
-                      </ActionIcon>
-                    </Group>
                   </Table.Td>
                 </Table.Tr>
               ))}
@@ -244,52 +210,115 @@ export function EmployeesPage() {
       </Paper>
 
       <Modal
-        opened={opened}
-        onClose={() => setOpened(false)}
-        title={editing ? t('app.edit') : t('app.create')}
+        opened={editing !== null}
+        onClose={() => setEditing(null)}
+        title={t(isNew ? 'employees.add' : 'app.edit')}
       >
-        <form onSubmit={form.onSubmit((v) => saveMutation.mutate(v))}>
+        <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
           <Stack>
-            <TextInput label="Имя" {...form.getInputProps('name')} />
-            {!editing && (
-              <TextInput
-                label={t('auth.email')}
-                placeholder="waiter@demo.kz"
-                {...form.getInputProps('email')}
-              />
-            )}
-            {!editing && (
-              <PasswordInput label={t('auth.password')} {...form.getInputProps('password')} />
-            )}
+            <TextInput label={t('auth.name')} {...form.getInputProps('name')} />
+            <TextInput
+              label={t('auth.email')}
+              inputMode="email"
+              autoComplete="off"
+              {...form.getInputProps('email')}
+            />
             <Select
-              label={t('admin.roles')}
+              label={t('employees.role')}
               data={roleOptions}
-              searchable
               {...form.getInputProps('roleId')}
             />
-            <TextInput
-              label="PIN"
-              description={
-                editing
-                  ? editing.pinCode
-                    ? t('admin.pinEditHintKnown', { pin: editing.pinCode })
-                    : editing.hasPin
-                      ? t('admin.pinEditHintSet')
-                      : t('admin.pinEditHintMissing')
-                  : t('admin.pinCreateHint')
-              }
-              placeholder="1111"
-              inputMode="numeric"
-              autoComplete="off"
-              {...form.getInputProps('pin')}
-            />
-            <Button type="submit" loading={saveMutation.isPending}>
+            {isNew && (
+              <>
+                <TextInput
+                  label={t('auth.password')}
+                  description={t('employees.passwordMade')}
+                  autoComplete="off"
+                  {...form.getInputProps('password')}
+                />
+                <Checkbox
+                  label={t('employees.withPin')}
+                  {...form.getInputProps('withPin', { type: 'checkbox' })}
+                />
+              </>
+            )}
+            <Button type="submit" loading={save.isPending}>
               {t('app.save')}
             </Button>
           </Stack>
         </form>
       </Modal>
+
+      <PinModal
+        employee={pinFor}
+        onClose={() => setPinFor(null)}
+        onMade={(pin, name) => {
+          void refresh();
+          setSecret({ title: `PIN · ${name}`, value: pin });
+        }}
+      />
+      <SecretModal secret={secret} onClose={() => setSecret(null)} />
     </AdminPageFrame>
+  );
+}
+
+interface PinProps {
+  employee: Employee | null;
+  onClose: () => void;
+  onMade: (pin: string, name: string) => void;
+}
+
+/** One tap makes up a PIN nobody else has; a person may also pick their own. */
+function PinModal({ employee, onClose, onMade }: PinProps) {
+  const { t } = useTranslation();
+  const [own, setOwn] = useState('');
+  const close = () => {
+    setOwn('');
+    onClose();
+  };
+  const save = useMutation({
+    mutationFn: (pin?: string) => usersApi.setPin(employee!.id, pin),
+    onSuccess: ({ generatedPin }, pin) => {
+      onMade(generatedPin ?? pin ?? '', employee?.name ?? '');
+      close();
+    },
+    onError: showError,
+  });
+
+  return (
+    <Modal
+      opened={Boolean(employee)}
+      onClose={close}
+      title={`${t('employees.newPin')} · ${employee?.name ?? ''}`}
+    >
+      <Stack>
+        <Button loading={save.isPending && !save.variables} onClick={() => save.mutate(undefined)}>
+          {t('employees.makePin')}
+        </Button>
+        <Group align="flex-end" wrap="nowrap">
+          <TextInput
+            style={{ flex: 1 }}
+            label={t('employees.ownPin')}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={8}
+            value={own}
+            onChange={(e) => setOwn(e.currentTarget.value.replace(/\D/g, ''))}
+          />
+          <Button
+            variant="light"
+            disabled={own.length < 4}
+            loading={save.isPending && Boolean(save.variables)}
+            onClick={() => save.mutate(own)}
+          >
+            {t('app.save')}
+          </Button>
+        </Group>
+        <Text size="sm" c="#55625b">
+          {t('employees.pinRules')}
+        </Text>
+      </Stack>
+    </Modal>
   );
 }
 // Default export so the router can code-split this screen.
