@@ -92,7 +92,7 @@ function fieldsOf(restaurant?: Restaurant): Fields {
       cashboxUniqueNumber: fiscal?.cashboxUniqueNumber ?? '',
       vatEnabled: fiscal?.vatEnabled ?? false,
       taxPercent: fiscal?.taxPercent ?? VAT_PERCENT,
-      prepaymentReceipt: fiscal?.prepaymentReceipt ?? 'SEPARATE',
+      prepaymentReceipt: fiscal?.prepaymentReceipt ?? 'WITH_FINAL',
       checkPath: fiscal?.checkPath ?? '',
       zReportPath: fiscal?.zReportPath ?? '',
       xReportPath: fiscal?.xReportPath ?? '',
@@ -269,7 +269,7 @@ export function SettingsPage() {
             <Select
               label={t('settings.depositReceipt')}
               description={t('settings.depositReceiptHint')}
-              data={['SEPARATE', 'WITH_FINAL'].map((value) => ({
+              data={['WITH_FINAL', 'SEPARATE'].map((value) => ({
                 value,
                 label: t(`settings.depositMode.${value}`),
               }))}

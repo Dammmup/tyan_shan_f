@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Empty, Flex, Modal, Segmented, Spin, Typography, message } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -132,7 +132,10 @@ export function WaiterHallPage() {
         )}
         {tables.isSuccess && !tables.data.length && <Empty description={t('waiter.noTables')} />}
 
-        <div className="table-grid">
+        <div
+          className="table-grid"
+          style={hallLayout(tables.data?.length ?? 0)}
+        >
           {(tables.data ?? []).map((table) => (
             <TableTile
               key={table._id}
@@ -171,6 +174,13 @@ export function WaiterHallPage() {
   );
 }
 
+/** On a computer: as large as the tiles can be and still fit on one screen. */
+function hallLayout(count: number): CSSProperties {
+  const columns = Math.min(8, Math.max(3, Math.ceil(Math.sqrt(count * 1.8))));
+  const rows = Math.max(1, Math.ceil(count / columns));
+  return { '--table-columns': columns, '--table-rows': rows } as CSSProperties;
+}
+
 interface TileProps {
   table: Table;
   order?: OrderSummary;
@@ -183,9 +193,11 @@ function TableTile({ table, order, mine, now, onOpen }: TileProps) {
   const { t } = useTranslation();
   const status = order ? 'OCCUPIED' : table.status;
   const ready = order?.status === 'READY';
+  const askedForBill = !ready && Boolean(order?.precheckPrintedAt);
+  const color = askedForBill ? 'BILL' : status;
   const label = ready
     ? t('waiter.dishesWaiting')
-    : order?.precheckPrintedAt
+    : askedForBill
       ? t('waiter.precheckShort')
       : t(`tableStatus.${status}`);
 
@@ -195,7 +207,7 @@ function TableTile({ table, order, mine, now, onOpen }: TileProps) {
       className={`table-tile${ready ? ' table-tile--ready' : ''}`}
       disabled={table.status === 'DISABLED'}
       onClick={onOpen}
-      style={{ background: TABLE_STATUS_COLORS[status] ?? TABLE_STATUS_COLORS.DISABLED }}
+      style={{ background: TABLE_STATUS_COLORS[color] ?? TABLE_STATUS_COLORS.DISABLED }}
     >
       <span className="table-tile-name">{table.name}</span>
       <span>{label}</span>

@@ -132,6 +132,7 @@ export function PaymentForm({ order, onPaid, confirm, blocked }: Props) {
       {due > 0 && (
         <Segmented<PaymentMethod>
           block
+          className="pay-methods"
           size="large"
           value={method}
           onChange={setMethod}
